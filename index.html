@@ -602,11 +602,11 @@ async function login() {
       btn.textContent = 'Sign In'; btn.disabled = false;
       return;
     }
+    if (r.ok !== true && r.error !== 'no_program') {
+      throw new Error('Assigned work unavailable');
+    }
     state.username = u;
     state.password = p;
-    try {
-      sessionStorage.setItem('hokulani-dashboard-session', JSON.stringify({ username: u, password: p }));
-    } catch (e) {}
     rememberPrograms(r);
     let memberships = state.programs.slice();
     if (!memberships.length && r.programId) memberships = [r.programId];
@@ -653,7 +653,9 @@ async function login() {
       await loadAssignedWork(memberships, true);
     }
   } catch (err) {
-    setError('login-error', 'Connection error. Please try again.');
+    document.documentElement.classList.remove('resume-dash');
+    show('view-login');
+    setError('login-error', 'Could not load your assigned work. Please try again.');
   }
   btn.textContent = 'Sign In'; btn.disabled = false;
 }
@@ -666,6 +668,7 @@ function logout() {
     sessionStorage.removeItem('hokulani-dashboard-session');
     sessionStorage.removeItem('hokulani-dashboard-view');
     sessionStorage.removeItem('hokulani-lesson-session');
+    sessionStorage.removeItem('hokulani-dashboard-refresh');
   } catch (e) {}
   state = freshState();
   document.getElementById('username').value = '';
@@ -714,6 +717,7 @@ function stampWork(pack, id) {
 }
 
 async function loadAssignedWork(ids, openPending) {
+  const dashboard = state;
   const cohorts = cohortIds(ids);
   if (cohorts.length > 1) {
     state.assignment = 'many';
@@ -728,15 +732,22 @@ async function loadAssignedWork(ids, openPending) {
   const lessons = [];
   const tests = [];
   const tries = {};
+  let loaded = false;
   for (let i = 0; i < order.length; i++) {
     const r = await api({ action: 'get_tries', username: state.username, password: state.password, programId: order[i] });
-    if (!r || r.error || r.needProgram) continue;
+    if (state !== dashboard) return;
+    if (!r || r.ok !== true || r.needProgram) {
+      if (order[i] === cohorts[0]) throw new Error('Assigned cohort unavailable');
+      continue;
+    }
+    loaded = true;
     rememberPrograms(r);
     const pack = stampWork(r, r.programId || order[i]);
     pack.lessons.forEach(function (lesson) { lessons.push(lesson); });
     pack.tests.forEach(function (test) { tests.push(test); });
     Object.assign(tries, r.allTries || {});
   }
+  if (order.length && !loaded) throw new Error('Assigned work unavailable');
   state.lessons = lessons;
   state.tests = tests;
   state.tryCounts = tries;
@@ -745,24 +756,28 @@ async function loadAssignedWork(ids, openPending) {
   state.workProgramId = '';
   state.assignment = (cohorts.length || lessons.length || tests.length) ? 'one' : 'none';
   await addBuiltDomainLessons();
+  if (state !== dashboard) return;
   showLessons();
   if (openPending) maybeOpenPending();
 }
 
 async function addBuiltDomainLessons() {
   if (state.assignment !== 'one') return;
+  const dashboard = state;
   let catalog = null;
   try {
     const res = await fetch('lessons/mentoring/catalog.json', { cache: 'no-store' });
     if (res.ok) catalog = await res.json();
   } catch (e) {}
-  if (!catalog || !catalog.lessons) return;
+  if (state !== dashboard || !catalog || !catalog.lessons) return;
   const have = {};
   (state.lessons || []).forEach(function (lesson) { have[lesson.lessonId] = true; });
   for (let i = 0; i < catalog.lessons.length; i++) {
     const item = catalog.lessons[i];
     if (!item.built || have[item.lessonId]) continue;
-    state.lessons.push(await localDomainLesson(item));
+    const lesson = await localDomainLesson(item);
+    if (state !== dashboard) return;
+    state.lessons.push(lesson);
     have[item.lessonId] = true;
   }
 }
@@ -803,6 +818,13 @@ async function localDomainLesson(item) {
 
 function showLessons() {
   setError('lesson-select-error', '');
+  if (state.username && state.password) {
+    try {
+      sessionStorage.setItem('hokulani-dashboard-session', JSON.stringify({
+        username: state.username, password: state.password,
+      }));
+    } catch (e) {}
+  }
   renderLessonGrid();
   show('view-lessons');
   saveDashboardView();
@@ -885,7 +907,9 @@ function maybeOpenPending() {
   state.pendingLesson = '';
   state.pendingTest = '';
   if (pendingLesson && !pending) {
-    const lesson = (state.lessons || []).find(function (item) { return lessonMatches(item, pendingLesson); });
+    const lesson = (state.lessons || []).find(function (item) {
+      return (!state.requestedProgram || item.programId === state.requestedProgram) && lessonMatches(item, pendingLesson);
+    });
     if (!lesson) {
       setError('lesson-select-error', 'That lesson is not in your assigned cohort.');
       return;
@@ -896,7 +920,9 @@ function maybeOpenPending() {
   if (!pending) return;
   const want = phaseOf(state.pendingPhase);
   const specified = state.pendingPhaseSpecified;
-  const matches = (state.tests || []).filter(function (t) { return sameTest(t, pending); });
+  const matches = (state.tests || []).filter(function (t) {
+    return (!state.requestedProgram || t.programId === state.requestedProgram) && sameTest(t, pending);
+  });
   let hit = matches.find(function (t) { return phaseOf(t.phase) === want; });
   if (!hit && !specified && matches.length === 1) hit = matches[0];
   if (!hit) {
@@ -921,13 +947,18 @@ function assessmentLabel(card) {
   return card.tries + '/' + (card.maxTries || 0);
 }
 
+function sameAssessment(left, right) {
+  return left.testId === right.testId
+    && phaseOf(left.phase) === phaseOf(right.phase)
+    && (left.programId || state.programId) === (right.programId || state.programId);
+}
+
 function coveredByLesson(test) {
-  const phase = phaseOf(test.phase);
   return (state.lessons || []).some(function (lesson) {
-    const pre = lesson.pre || {};
-    const post = lesson.post || {};
-    return (pre.linked && pre.state !== 'not_assigned' && pre.testId === test.testId)
-      || (post.linked && post.state !== 'not_assigned' && post.testId === test.testId);
+    return [lesson.pre, lesson.post].some(function (card) {
+      return card && card.linked && card.state !== 'not_assigned'
+        && sameAssessment(card, test);
+    });
   });
 }
 
@@ -944,6 +975,7 @@ function openTeachingLesson(lesson) {
       lessonId: lesson.lessonId,
       api: API_URL,
     }));
+    sessionStorage.setItem('hokulani-dashboard-refresh', '1');
   } catch (e) {}
   location.href = lesson.url;
 }
@@ -1050,7 +1082,7 @@ function phaseText(card) {
   if (phaseSatisfied(card)) return 'Submitted';
   if (card.state === 'upcoming') {
     const match = (state.tests || []).find(function (test) {
-      return test.testId === card.testId && phaseOf(test.phase) === phaseOf(card.phase);
+      return sameAssessment(test, card);
     });
     if (match && match.openAt) {
       const when = new Date(match.openAt);
@@ -1714,9 +1746,9 @@ async function submitQuiz(force = false) {
 
     state.tryCounts[state.currentLesson] = r.attempt;
     if (state.tests) {
-      const phase = phaseOf(state.currentPhase);
+      const assessment = { testId: state.currentTestId, phase: state.currentPhase, programId: state.workProgramId };
       state.tests = state.tests.map(t => {
-        if (t.testId === state.currentTestId && phaseOf(t.phase) === phase) {
+        if (sameAssessment(t, assessment)) {
           return Object.assign({}, t, { tries: r.attempt, state: (r.attempt >= (r.maxTries || t.maxTries) ? 'done' : t.state) });
         }
         return t;
@@ -1750,6 +1782,7 @@ function showSubmitted(r) {
 
 // ── Back to lessons ────────────────────────────────────────────────────────────
 async function backToLessons() {
+  const dashboard = state;
   stopTimer();
   state.currentLesson = null;
   state.questions = [];
@@ -1757,8 +1790,13 @@ async function backToLessons() {
   show('view-lessons');
   try {
     await loadAssignedWork(state.programs.length ? state.programs : (state.programId ? [state.programId] : []), false);
-  } catch (e) {}
-  renderLessonGrid();
+    try { sessionStorage.removeItem('hokulani-dashboard-refresh'); } catch (e) {}
+  } catch (e) {
+    if (state === dashboard) {
+      setError('lesson-select-error', 'Could not refresh your assigned work. Showing the last loaded view.');
+    }
+  }
+  if (state === dashboard) renderLessonGrid();
 }
 
 // ── Timer ──────────────────────────────────────────────────────────────────────
@@ -1813,11 +1851,15 @@ document.getElementById('username').addEventListener('keydown', e => {
   document.getElementById('view-login').classList.add('hidden');
   document.getElementById('portal').classList.remove('hidden');
   if (restoreDashboardView()) return;
-  state.assignment = 'one';
-  state.section = 'home';
-  showLessons();
   login();
 })();
+
+window.addEventListener('pageshow', function () {
+  if (!state.username || document.getElementById('view-lessons').classList.contains('hidden')) return;
+  let needsRefresh = false;
+  try { needsRefresh = sessionStorage.getItem('hokulani-dashboard-refresh') === '1'; } catch (e) {}
+  if (needsRefresh) backToLessons();
+});
 </script>
 
 <footer id="app-footer" style="display:none">
