@@ -56,6 +56,18 @@ it("keeps other phases and programs visible when one assessment is on a lesson c
   expect(grid).toContain("Fall POST standalone");
   expect(grid).toContain("Teaching PRE standalone");
   expect(grid).not.toContain("Fall PRE");
+  const teachingTitle = [...window.document.querySelectorAll("article h3")]
+    .find(heading => heading.textContent === "Teaching PRE standalone");
+  const start = teachingTitle?.closest("article")?.querySelector("button");
+  expect(start?.textContent).toBe("Start PRE");
+  start!.click();
+  const request = vi.mocked(window.fetch).mock.lastCall?.[1]?.body;
+  expect(JSON.parse(String(request))).toMatchObject({
+    action: "auth_and_load", programId: "teach", testId: "SCI-CS", phase: "PRE",
+  });
+  await vi.waitFor(() => {
+    expect(window.document.getElementById("quiz-loading")?.classList.contains("hidden")).toBe(true);
+  });
 });
 
 it("leaves sign-in visible when the primary cohort request fails", async () => {
@@ -89,6 +101,59 @@ it("refreshes saved work when the student returns from a lesson", async () => {
     expect(window.document.getElementById("lesson-grid")?.textContent).toContain(title);
     expect(window.sessionStorage.getItem("hokulani-dashboard-refresh")).toBeNull();
   });
+});
+
+it("clears the previous learner's unsaved drafts on sign-out", async () => {
+  const { window, login } = openDashboard(() => ({ ...assigned, programs: ["fall"], tests: [], lessons: [] }));
+  await login();
+  window.sessionStorage.setItem("hokulani-draft:legacy", "{}");
+  window.sessionStorage.setItem('hokulani-draft:["learner","fall","sci-cs@fixture"]', "{}");
+  window.sessionStorage.setItem("other-application-setting", "keep");
+
+  (window as Window & { logout(): void }).logout();
+
+  expect(window.sessionStorage.getItem("hokulani-draft:legacy")).toBeNull();
+  expect(window.sessionStorage.getItem('hokulani-draft:["learner","fall","sci-cs@fixture"]')).toBeNull();
+  expect(window.sessionStorage.getItem("other-application-setting")).toBe("keep");
+});
+
+it("restores a lesson draft only for the signed-in learner and cohort", async () => {
+  const lessonId = "ment-interviews@2026-10";
+  const content = readFileSync("lessons/ment-interviews/content.json", "utf8");
+  const reading = readFileSync("lessons/ment-interviews/reading.html", "utf8");
+  const runner = readFileSync("lessons/runner.js", "utf8");
+  const draft = JSON.stringify({ coach: {}, topics: { start: { fields: { ready: "1" }, pres: [] } } });
+  async function readyChecked(username: string, programId: string) {
+    const window: Window = new JSDOM('<main id="app"></main><script>window.HOKU_LESSON = ' + JSON.stringify(lessonId)
+      + ';</script><script>' + runner + '</script>', {
+      url: "https://school.example/lesson-quiz/lessons/ment-interviews/",
+      runScripts: "dangerously",
+      beforeParse(window: Window) {
+        window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+        window.sessionStorage.setItem("hokulani-lesson-session", JSON.stringify({
+          username, programId, lessonId, password: "fixture-only", api: "https://service.example/",
+        }));
+        window.sessionStorage.setItem("hokulani-draft:" + lessonId, draft);
+        window.sessionStorage.setItem("hokulani-draft:" + JSON.stringify(["learner", "fall", lessonId]), draft);
+        window.fetch = vi.fn(async url => {
+          if (String(url).endsWith("content.json")) return new Response(content);
+          if (String(url).endsWith("reading.html")) return new Response(reading);
+          return new Response("{}", { status: 404 });
+        });
+      },
+    }).window;
+    dashboards.push(window);
+    const ready = await vi.waitFor(() => {
+      const input = window.document.querySelector<HTMLInputElement>('input[name="ready"]');
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    return ready.checked;
+  }
+
+  expect(await readyChecked("another", "fall")).toBe(false);
+  expect(await readyChecked("learner", "spring")).toBe(false);
+  expect(await readyChecked("learner", "fall")).toBe(true);
 });
 
 it("keeps the Correct column in the public sample empty", () => {

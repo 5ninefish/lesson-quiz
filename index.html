@@ -669,6 +669,11 @@ function logout() {
     sessionStorage.removeItem('hokulani-dashboard-view');
     sessionStorage.removeItem('hokulani-lesson-session');
     sessionStorage.removeItem('hokulani-dashboard-refresh');
+    sessionStorage.removeItem('hokulani-star-ai-pending');
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('hokulani-draft:')) sessionStorage.removeItem(key);
+    }
   } catch (e) {}
   state = freshState();
   document.getElementById('username').value = '';
@@ -1255,15 +1260,8 @@ function assessmentCard(test, index, sectionName) {
     ? 'LAB'
     : String(sectionName || 'ASSESSMENT').toUpperCase();
   const phase = phaseOf(test.phase);
-  const statusText = phaseText({
-    linked: true,
-    state: test.state,
-    tries: test.tries,
-    maxTries: test.maxTries,
-    submitted: test.submitted === true,
-    testId: test.testId,
-    phase: phase,
-  });
+  const assessment = Object.assign({}, test, { linked: true, phase: phase });
+  const statusText = phaseText(assessment);
   top.append(idx, tag(statusText, test.state === 'unavailable' || test.state === 'locked'));
   const title = document.createElement('h3');
   title.textContent = test.title || LESSON_NAMES[test.lesson] || test.testId;
@@ -1276,15 +1274,7 @@ function assessmentCard(test, index, sectionName) {
   card.append(top, title, blurb);
   const phases = document.createElement('div');
   phases.className = 'hk-phase';
-  appendPhase(phases, phase === 'SINGLE' ? 'TEST' : phase, {
-    linked: true,
-    state: test.state,
-    tries: test.tries,
-    maxTries: test.maxTries,
-    submitted: test.submitted === true,
-    testId: test.testId,
-    phase: phase,
-  });
+  appendPhase(phases, phase === 'SINGLE' ? 'TEST' : phase, assessment);
   card.appendChild(phases);
   if (media) {
     const lab = document.createElement('a');

@@ -2,6 +2,9 @@
   const root = document.getElementById("app");
   const lessonId = window.HOKU_LESSON;
   const session = readSession();
+  const draftKey = session && session.username && session.programId
+    ? "hokulani-draft:" + JSON.stringify([session.username, session.programId, lessonId])
+    : "";
 
   function readSession() {
     try { return JSON.parse(sessionStorage.getItem("hokulani-lesson-session") || "null"); }
@@ -25,6 +28,14 @@
     if (!fromDash || history.length < 2) return;
     event.preventDefault();
     history.back();
+  });
+  window.addEventListener("pageshow", function (event) {
+    if (!event.persisted || !session || !session.username) return;
+    const current = readSession();
+    if (current && current.username === session.username
+      && current.programId === session.programId && current.lessonId === lessonId) return;
+    root.replaceChildren();
+    window.location.replace(home.href);
   });
   back.appendChild(home);
   root.appendChild(back);
@@ -371,8 +382,10 @@
 
   function ensureDrafts() {
     if (!draftBag) {
-      try { draftBag = JSON.parse(sessionStorage.getItem("hokulani-draft:" + lessonId) || "null"); }
-      catch (e) { draftBag = null; }
+      if (draftKey) {
+        try { draftBag = JSON.parse(sessionStorage.getItem(draftKey) || "null"); }
+        catch (e) { draftBag = null; }
+      }
       if (!draftBag || typeof draftBag !== "object") draftBag = { topics: {}, coach: {} };
       if (!draftBag.topics) draftBag.topics = {};
       if (!draftBag.coach) draftBag.coach = {};
@@ -402,7 +415,9 @@
       stage.querySelectorAll(".prequestion textarea").forEach(function (area) { pres.push(area.value); });
       bag.topics[liveTopic] = { fields: fields, pres: pres };
     }
-    try { sessionStorage.setItem("hokulani-draft:" + lessonId, JSON.stringify(bag)); } catch (e) {}
+    if (draftKey) {
+      try { sessionStorage.setItem(draftKey, JSON.stringify(bag)); } catch (e) {}
+    }
   }
 
   function restoreDraft(topic) {
