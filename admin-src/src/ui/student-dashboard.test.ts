@@ -33,6 +33,43 @@ afterEach(() => {
   for (const window of dashboards.splice(0)) window.close();
 });
 
+it("opens practice inside the student dashboard with no sign-in or student request", () => {
+  const { window } = openDashboard(() => ({ ok: false }));
+  const page = window.document;
+  expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
+  expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
+  expect(window.fetch).not.toHaveBeenCalled();
+});
+
+it.each(["?signin=1", "?program=fall&test=SCI-CS&phase=PRE", "?lesson=sci-cs"])(
+  "keeps the enrolled-student entry point for %s",
+  query => {
+    const { window } = openDashboard(() => ({ ok: false }), query);
+    const page = window.document;
+    expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(true);
+    expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(false);
+    expect(page.querySelector("#guest-learning iframe")?.hasAttribute("src")).toBe(false);
+  },
+);
+
+it("provides five spring activities and routes sign-in back to the dashboard entry", () => {
+  const html = readFileSync("lessons/spring-2027/index.html", "utf8");
+  const { window } = new JSDOM(html, {
+    url: "https://school.example/lesson-quiz/lessons/spring-2027/",
+    runScripts: "dangerously",
+    beforeParse(window: Window) { window.fetch = vi.fn(); },
+  });
+  dashboards.push(window);
+  const signIn = window.document.querySelector<HTMLAnchorElement>("a.student-signin");
+  expect(signIn?.href).toBe("https://school.example/lesson-quiz/?signin=1");
+  expect(signIn?.target).toBe("_top");
+  expect(window.document.querySelectorAll("#lesson-cards button")).toHaveLength(5);
+  (window.document.getElementById("statement-start") as HTMLButtonElement).click();
+  expect(window.document.getElementById("page-title")?.textContent).toBe("Personal Statement");
+  expect(window.document.querySelector("details.tutor summary")?.textContent).toBe("Ask for a hint");
+});
+
 it("keeps other phases and programs visible when one assessment is on a lesson card", async () => {
   const fallPre = { testId: "SCI-CS", phase: "PRE", title: "Fall PRE", state: "open" };
   const fallPost = { ...fallPre, phase: "POST", title: "Fall POST standalone" };

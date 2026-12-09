@@ -47,6 +47,10 @@ try {
   html.resume-dash #view-login { display: none !important; }
   html.resume-dash #portal { display: block !important; }
 
+  body.guest-learning { margin: 0; padding: 0; }
+  .guest-dashboard { display: block; border: 0; width: 100%; height: 100dvh; }
+  html.resume-dash #guest-learning { display: none; }
+
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -430,6 +434,10 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
 
 <!-- ── Views ───────────────────────────────────────────────────────────────── -->
 
+<div id="guest-learning" class="hidden">
+  <iframe class="guest-dashboard" title="Hōkūlani student dashboard" allow="language-model"></iframe>
+</div>
+
 <!-- VIEW: Login -->
 <div class="card" id="view-login">
   <h1>Student dashboard</h1>
@@ -440,6 +448,7 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
   <label for="password">Password</label>
   <input type="password" id="password" autocomplete="current-password">
   <button class="btn btn-primary" onclick="login()">Sign In</button>
+  <a href="./" style="margin-left:.75rem">Browse lessons</a>
 </div>
 
 <div id="portal" class="hidden">
@@ -543,7 +552,26 @@ let state = freshState();
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ── View helpers ──────────────────────────────────────────────────────────────
+function shouldShowGuest() {
+  const params = new URLSearchParams(location.search);
+  return !['signin', 'program', 'test', 'lesson', 'phase'].some(key => params.has(key));
+}
+
+function showGuest() {
+  const guest = document.getElementById('guest-learning');
+  const frame = guest.querySelector('iframe');
+  document.documentElement.classList.remove('resume-dash');
+  document.body.classList.remove('signed-out');
+  document.body.classList.add('guest-learning');
+  document.getElementById('view-login').classList.add('hidden');
+  document.getElementById('portal').classList.add('hidden');
+  guest.classList.remove('hidden');
+  if (!frame.hasAttribute('src')) frame.src = './lessons/spring-2027/';
+}
+
 function show(id) {
+  document.body.classList.remove('guest-learning');
+  document.getElementById('guest-learning').classList.add('hidden');
   const signedOut = id === 'view-login';
   document.body.classList.toggle('signed-out', signedOut);
   document.getElementById('view-login').classList.toggle('hidden', !signedOut);
@@ -678,7 +706,8 @@ function logout() {
   state = freshState();
   document.getElementById('username').value = '';
   document.getElementById('password').value = '';
-  show('view-login');
+  if (shouldShowGuest()) showGuest();
+  else show('view-login');
 }
 
 // ── Lesson selector ────────────────────────────────────────────────────────────
@@ -1829,7 +1858,11 @@ document.getElementById('username').addEventListener('keydown', e => {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('hokulani-dashboard-session') || 'null'); }
   catch (e) { saved = null; }
-  if (!saved || !saved.username || !saved.password) return;
+  if (!saved || !saved.username || !saved.password) {
+    if (shouldShowGuest()) showGuest();
+    else show('view-login');
+    return;
+  }
   const user = document.getElementById('username');
   const pass = document.getElementById('password');
   if (!user || !pass) return;
