@@ -23,6 +23,9 @@ import {
 import { applySpringWalkthrough, applyWalkthroughRecords, SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_PROGRAM_ID } from "./walkthrough";
 import { renderLessons } from "../ui/lessons";
 import { renderOverview } from "../ui/overview";
+import { summarizeProgram } from "../programs/summaries";
+import { renderReleases } from "../ui/releases";
+
 import { observedWorkbook } from "../fixtures/observed";
 import { buildSnapshot } from "../workbook/snapshot";
 import {
@@ -45,7 +48,7 @@ import {
   validate,
 } from "../../../lessons/ment-interviews/skills-model.mjs";
 import { mount } from "../../../lessons/ment-interviews/skills-app.mjs";
-import { PACKS } from "../../../lessons/spring-2027/packs.mjs";
+import { PACKS, packPresentation } from "../../../lessons/spring-2027/packs.mjs";
 
 const NO_ASSESSMENT = ["01", "02", "06", "09", "10", "11", "13"];
 
@@ -91,6 +94,9 @@ describe("spring course outline", () => {
     expect(activityCanOpen(sort)).toBe(false);
     expect(merged.find((item: any) => item.number === "12")?.availability).toBe("not_assigned");
     expect(merged.find((item: any) => item.number === "02")?.availability).toBe("instructor-led");
+    expect(merged.find((item: any) => item.number === "04")?.draft).toBe(true);
+    expect(merged.find((item: any) => item.number === "05")?.draft).toBe(false);
+    expect(merged.find((item: any) => item.number === "02")?.draft).toBe(false);
     const assessed = springAssessmentRows(merged);
     expect(assessed).toHaveLength(20);
     expect(assessed.some((item) => NO_ASSESSMENT.includes(item.number))).toBe(false);
@@ -151,11 +157,20 @@ describe("spring staff walkthrough", () => {
     const payload = walkthroughRelease("2027-01-16T10:00:00.000Z");
     expect(payload.programId).toBe(WALKTHROUGH_PROGRAM_ID);
     expect(payload.lessons).toHaveLength(16);
-    expect(payload.lessons.every((lesson: any) => lesson.availability === "open")).toBe(true);
+    expect(payload.lessons.filter((lesson: any) => lesson.availability === "open")).toHaveLength(11);
+    expect(payload.lessons.filter((lesson: any) => lesson.availability === "upcoming").map((lesson: any) => lesson.lessonId).sort()).toEqual([
+      "spring-internship-intro@2027",
+      "spring-needs-team@2027",
+      "spring-presentation@2027",
+      "spring-required-forms@2027",
+      "spring-stem-culture@2027",
+    ]);
     const pres = payload.tests.filter((test: any) => test.phase === "PRE");
     const posts = payload.tests.filter((test: any) => test.phase === "POST");
     expect(pres.map((test: any) => test.testId)).toEqual(posts.map((test: any) => test.testId));
     expect(pres).toHaveLength(10);
+    expect(pres.every((test: any) => test.state === "open")).toBe(true);
+    expect(posts.every((test: any) => test.state === "upcoming")).toBe(true);
     expect(JSON.stringify(payload)).not.toMatch(/correct|password|answer key/i);
     const snap = applySpringWalkthrough(buildSnapshot(observedWorkbook()));
     expect(snap.programs.map((program) => program.programId)).toEqual([WALKTHROUGH_PROGRAM_ID]);
@@ -164,7 +179,12 @@ describe("spring staff walkthrough", () => {
       "synthetic.two@example.edu",
       "synthetic.three@example.edu",
     ]);
-    expect(snap.programTests.filter((test) => test.phase === "PRE" && test.phase === test.phase)).toHaveLength(10);
+    expect(snap.programTests.filter((test) => test.phase === "PRE" && test.state === "open" && test.stateLabel === "Open")).toHaveLength(10);
+    expect(snap.programTests.filter((test) => test.phase === "POST" && test.state === "scheduled" && test.stateLabel === "Upcoming")).toHaveLength(10);
+    const summary = summarizeProgram(snap, snap.programs[0]);
+    expect(summary.enabledTests).toBe(20);
+    expect(summary.openTests).toBe(10);
+    expect(summary.scheduledTests).toBe(10);
     expect(snap.results).toEqual([]);
     expect(snap.questions).toEqual([]);
     expect(snap.programLessons.map((row) => row.lessonId)).toEqual(SPRING_INSTRUCTOR_LESSONS.map((pack) => pack.lessonId));
@@ -201,6 +221,12 @@ describe("spring staff walkthrough", () => {
     expect(dash).toContain("lessonHrefForOrigin");
     expect(dash).toContain("hokulani-walkthrough-origin");
     expect(dash).toContain("staff-test.html");
+    expect(dash).toContain("Instructor-led");
+    expect(dash).toContain("Upcoming");
+    expect(dash).toContain("Not in this release");
+    const packPage = readFileSync("lessons/spring-2027/pack.js", "utf8");
+    expect(packPage).toContain("draftLabel");
+    expect(packPage).not.toContain('"Spring 2027 · " + pack.minutes');
     const staffTest = readFileSync("lessons/spring-2027/staff-test.js", "utf8");
     expect(staffTest).toContain('back.href = (signedIn || onDemo) ? "../../index.html"');
     const childSpecifier = "node:child_process";
@@ -264,7 +290,12 @@ describe("spring staff walkthrough", () => {
     const studentMissing = withRecords.missing.find((row) => row.username === "synthetic.student");
     const pairs = (studentMissing?.missing || []).map((id, index) => id + ":" + studentMissing?.phases?.[index]);
     expect(pairs).not.toContain("COL-PS:PRE");
-    expect(pairs).toContain("COL-PS:POST");
+    expect(pairs).not.toContain("COL-PS:POST");
+    expect(pairs).toContain("COL-PAY:PRE");
+    expect(pairs.every((pair) => !pair.endsWith(":POST"))).toBe(true);
+    const noneYet = withRecords.missing.find((row) => row.username === "synthetic.three");
+    expect(noneYet?.missing).toHaveLength(10);
+    expect(noneYet?.phases?.every((phase) => phase === "PRE")).toBe(true);
     const preview = buildStaffPreview({
       programId: WALKTHROUGH_PROGRAM_ID,
       programName: "Spring 2027 staff walkthrough",
@@ -279,12 +310,22 @@ describe("spring staff walkthrough", () => {
     expect(lessonTitles).toEqual(SPRING_INSTRUCTOR_LESSONS.map((pack) => pack.title));
     expect(lessonTitles).not.toContain("Computer Science");
     expect(lessonsMain.textContent).toContain("Instructor-led. No self-paced activity and no test.");
+    expect(lessonsMain.textContent).toContain("Upcoming");
+    expect(lessonsMain.textContent).toContain("Open");
+    const releaseMain = document.createElement("div");
+    renderReleases(releaseMain, snap, WALKTHROUGH_PROGRAM_ID, false, "walkthrough", () => {});
+    expect(releaseMain.textContent).toContain("Jan 16 kickoff");
+    expect(releaseMain.textContent).toContain("Upcoming");
+    expect((releaseMain.textContent || "").split("Upcoming").length - 1).toBeGreaterThan(9);
     const overviewMain = document.createElement("div");
     renderOverview(overviewMain, withRecords, WALKTHROUGH_PROGRAM_ID, () => {}, () => {}, () => {});
     const options = [...overviewMain.querySelectorAll("#overview-lesson option")].map((node) => node.textContent);
     expect(options).toContain("Technology for Learning and Internship Work");
     expect(options).toContain("Personal Statement");
     expect(options).not.toContain("Computer Science");
+    expect(packPresentation(PACKS["04"]).draftLabel).toBe("Draft");
+    expect(packPresentation(PACKS["04"]).kicker).toBe("Spring 2027");
+    expect(packPresentation(PACKS["01"]).kicker).not.toMatch(/about/i);
     expect(PACKS["01"].topics).toHaveLength(5);
     expect(PACKS["03"].topics).toHaveLength(3);
     expect(PACKS["06"].topics).toHaveLength(5);

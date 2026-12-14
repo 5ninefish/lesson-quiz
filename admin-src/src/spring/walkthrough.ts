@@ -61,6 +61,36 @@ const SYNTHETIC = [
   ["synthetic.three", "synthetic.three@example.edu"],
 ] as const;
 
+/** Jan 16 kickoff clock for this demo cohort only. Later dates stay upcoming. */
+export const WALKTHROUGH_KICKOFF = "2027-01-16T10:00:00.000Z";
+
+/** First session after kickoff. Lessons omitted here are open at kickoff. Technology is not in this map. */
+const LATER_LESSON_OPEN_AT: Record<string, string> = {
+  "spring-internship-intro@2027": "2027-01-21T10:00:00.000Z",
+  "spring-needs-team@2027": "2027-01-28T10:00:00.000Z",
+  "spring-presentation@2027": "2027-01-28T10:00:00.000Z",
+  "spring-required-forms@2027": "2027-01-28T10:00:00.000Z",
+  "spring-stem-culture@2027": "2027-02-03T10:00:00.000Z",
+};
+
+/** POST windows from the spring release map. All of them are after Jan 16. */
+const POST_OPEN_AT: Record<string, string> = {
+  "COL-APP": "2027-01-20T10:00:00.000Z",
+  "COL-PS": "2027-01-20T10:00:00.000Z",
+  "MENT-INT": "2027-01-21T10:00:00.000Z",
+  "COL-PAY": "2027-01-27T10:00:00.000Z",
+  "MENT-SORT": "2027-01-27T10:00:00.000Z",
+  "MENT-SCI": "2027-02-03T10:00:00.000Z",
+  "COL-PRE": "2027-02-04T10:00:00.000Z",
+  "COL-CAREER": "2027-02-04T10:00:00.000Z",
+  "COL-SERV": "2027-02-10T10:00:00.000Z",
+  "COL-EARLY": "2027-02-10T10:00:00.000Z",
+};
+
+export function walkthroughTestsForMissing<T extends { state: string }>(tests: T[]): T[] {
+  return tests.filter((test) => test.state === "open");
+}
+
 export const WALKTHROUGH_USERNAMES = SYNTHETIC.map(([username]) => username);
 
 export type WalkthroughAttemptRecord = {
@@ -83,7 +113,7 @@ function blankCounts(sample: StudentView): Pick<StudentView, "sits" | "cycles"> 
   return { sits, cycles };
 }
 
-export function applySpringWalkthrough(base: DashboardSnapshot, now = "2027-01-16T10:00:00.000Z"): DashboardSnapshot {
+export function applySpringWalkthrough(base: DashboardSnapshot, now = WALKTHROUGH_KICKOFF): DashboardSnapshot {
   const snap: DashboardSnapshot = structuredClone(base);
   const sampleStudent = snap.students[0];
   const counts = sampleStudent ? blankCounts(sampleStudent) : blankCounts({ username: "", email: "", rowNumber: 1, sits: {} as StudentView["sits"], cycles: {} as StudentView["cycles"] });
@@ -118,13 +148,14 @@ export function applySpringWalkthrough(base: DashboardSnapshot, now = "2027-01-1
   const tests: ProgramTestView[] = [];
   WALKTHROUGH_ASSESSMENTS.forEach((item, index) => {
     (["PRE", "POST"] as const).forEach((phase, phaseIndex) => {
+      const atKickoff = phase === "PRE";
       tests.push({
         programId: WALKTHROUGH_PROGRAM_ID,
         testId: item.testId,
         enabled: true,
         sortOrder: index * 2 + phaseIndex + 1,
-        manual: "OPEN",
-        openAt: "",
+        manual: atKickoff ? "OPEN" : "AUTO",
+        openAt: atKickoff ? WALKTHROUGH_KICKOFF : (POST_OPEN_AT[item.testId] || ""),
         closeAt: "",
         maxTries: 1,
         timeLimitSec: 0,
@@ -132,8 +163,8 @@ export function applySpringWalkthrough(base: DashboardSnapshot, now = "2027-01-1
         updatedBy: "walkthrough",
         rowNumber: tests.length + 2,
         title: item.title,
-        state: "open",
-        stateLabel: "Open",
+        state: atKickoff ? "open" : "scheduled",
+        stateLabel: atKickoff ? "Open" : "Upcoming",
         phase,
       });
     });
@@ -145,7 +176,7 @@ export function applySpringWalkthrough(base: DashboardSnapshot, now = "2027-01-1
     enabled: true,
     sortOrder: index + 1,
     lessonVersion: pack.version,
-    openAt: "",
+    openAt: LATER_LESSON_OPEN_AT[pack.lessonId] || "",
     closeAt: "",
     updatedAtHst: now,
     updatedBy: "walkthrough",
@@ -233,7 +264,7 @@ export function applyWalkthroughRecords(base: DashboardSnapshot, records: Walkth
   snap.missing = missingTestsForProgram({
     programId: WALKTHROUGH_PROGRAM_ID,
     memberships: snap.programStudents,
-    tests: snap.programTests,
+    tests: walkthroughTestsForMissing(snap.programTests),
     results,
   });
   return snap;

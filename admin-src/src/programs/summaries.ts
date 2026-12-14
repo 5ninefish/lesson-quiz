@@ -1,6 +1,12 @@
-import type { AttemptView, DashboardSnapshot, ProgramSummary, ProgramView } from "../types";
+import type { AttemptView, DashboardSnapshot, ProgramSummary, ProgramTestView, ProgramView } from "../types";
 import { missingTestsForProgram } from "../missing/calculate";
+import { WALKTHROUGH_PROGRAM_ID, walkthroughTestsForMissing } from "../spring/walkthrough";
 import { instructorProgramUrl, studentProgramUrl } from "./urls";
+
+function testsForMissing(programId: string, tests: ProgramTestView[]): ProgramTestView[] {
+  if (programId !== WALKTHROUGH_PROGRAM_ID) return tests;
+  return walkthroughTestsForMissing(tests);
+}
 
 export function summarizeProgram(snap: DashboardSnapshot, program: ProgramView): ProgramSummary {
   const memberships = snap.programStudents.filter((m) => m.programId === program.programId);
@@ -9,7 +15,7 @@ export function summarizeProgram(snap: DashboardSnapshot, program: ProgramView):
   const missing = missingTestsForProgram({
     programId: program.programId,
     memberships: snap.programStudents,
-    tests: snap.programTests,
+    tests: testsForMissing(program.programId, snap.programTests),
     results: snap.results,
   });
   const attempts = snap.attempts.filter((a) => attemptInProgram(a, program.programId));
@@ -42,7 +48,7 @@ export function filterSnapshot(snap: DashboardSnapshot, programId: string): Dash
   const missing = missingTestsForProgram({
     programId,
     memberships: snap.programStudents,
-    tests: snap.programTests,
+    tests: testsForMissing(programId, snap.programTests),
     results: snap.results,
   });
   return {

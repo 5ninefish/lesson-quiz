@@ -1,4 +1,4 @@
-import { PACKS } from "./packs.mjs";
+import { PACKS, packPresentation } from "./packs.mjs";
 
 const params = new URLSearchParams(location.search);
 const id = params.get("id") || "";
@@ -26,7 +26,9 @@ if (!pack) {
   rootEl.appendChild(el("p", {}, "This lesson id is not in the spring pack."));
 } else {
   const state = load();
-  rootEl.appendChild(el("p", { class: "kicker" }, "Spring 2027 · " + pack.minutes));
+  const presented = packPresentation(pack);
+  rootEl.appendChild(el("p", { class: "kicker" }, presented.kicker));
+  if (presented.draftLabel) rootEl.appendChild(el("p", { class: "draft-label" }, presented.draftLabel));
   rootEl.appendChild(el("h1", {}, pack.title));
   rootEl.appendChild(el("p", {}, pack.source + " Nothing you type here is sent to a roster."));
   if (pack.media) {

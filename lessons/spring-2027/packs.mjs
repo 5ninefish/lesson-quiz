@@ -150,3 +150,17 @@ export const PACKS = {
     ],
   },
 };
+
+for (const id of Object.keys(PACKS)) {
+  PACKS[id].draft = true;
+}
+
+/** Short spring packs stay marked Draft and do not claim a full runtime. */
+export function packPresentation(pack) {
+  const draft = !!(pack && pack.draft);
+  return {
+    kicker: draft ? "Spring 2027" : ("Spring 2027 · " + ((pack && pack.minutes) || "")),
+    draftLabel: draft ? "Draft" : "",
+  };
+}
+

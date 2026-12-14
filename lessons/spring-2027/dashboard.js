@@ -35,7 +35,29 @@
     return activityHref("https://5ninefish.github.io/lesson-quiz/lessons/ment-interviews/skills.html", preview);
   }
 
+  function demoCohort() {
+    return !!(state.localWalkthrough || state.programId === "spring-2027-walkthrough");
+  }
+
+  function releaseWord(row) {
+    if (row.availability === "instructor-led") return "Instructor-led";
+    if (row.availability === "upcoming") return "Upcoming";
+    if (row.availability === "unbuilt" || row.availability === "not_assigned") return "Not in this release";
+    if (row.availability === "locked") return "Closed";
+    return "Open";
+  }
+
   function statusText(row) {
+    if (demoCohort()) {
+      const word = releaseWord(row);
+      const draft = row.draft ? " Draft." : "";
+      if (word === "Instructor-led") return "Instructor-led. No self-paced activity and no assessment.";
+      if (word === "Open" && row.lesson) {
+        const progress = window.demonstrated ? demonstrated(row.lesson) : { done: 0, total: 0 };
+        return "Open." + draft + " " + progress.done + " of " + progress.total + " saved topics. Earlier work stays on this activity.";
+      }
+      return word + "." + draft;
+    }
     if (row.availability === "instructor-led") return "With your instructor. No self-paced activity and no assessment.";
     if (row.availability === "unbuilt") return "Activity is not in this student release.";
     if (row.availability === "not_assigned") return "Not assigned in this cohort.";
@@ -68,6 +90,16 @@
     return text;
   }
 
+  function demoPhaseWord(card) {
+    if (!demoCohort()) return phaseLabel(card);
+    if (card && card.submitted === true) return phaseLabel(card);
+    if (!card || card.state === "no_assessment") return "No assessment";
+    if (card.state === "upcoming" || card.state === "scheduled") return "Upcoming";
+    if (card.state === "not_assigned" || card.state === "hidden") return "Not in this release";
+    if (card.state === "open") return "Open";
+    return phaseLabel(card);
+  }
+
   function renderOutline(grid, mode) {
     const api = spring();
     if (!api) return;
@@ -89,7 +121,7 @@
       meta.textContent = statusText(row);
       const assess = document.createElement("p");
       if (!row.assessmentId) assess.textContent = "No assessment.";
-      else assess.textContent = "PRE: " + phaseLabel(row.pre) + ". POST: " + phaseLabel(row.post) + ". Same staff form for both. The form and key are not on this page.";
+      else assess.textContent = "PRE: " + demoPhaseWord(row.pre) + ". POST: " + demoPhaseWord(row.post) + ". Same staff form for both. The form and key are not on this page.";
       const actions = document.createElement("div");
       actions.className = "hk-actions";
       const open = api.activityCanOpen(row) && row.lesson && row.lesson.url && !(row.lesson && window.preGateClosed && preGateClosed(row.lesson));
@@ -153,7 +185,7 @@
       const title = document.createElement("h2");
       title.textContent = row.number + "  " + row.title + "  " + row.phase;
       const meta = document.createElement("p");
-      meta.textContent = phaseLabel(row.card) + (row.phase === "POST" ? ". Same form as PRE." : ".");
+      meta.textContent = demoPhaseWord(row.card) + (row.phase === "POST" ? ". Same form as PRE." : ".");
       const actions = document.createElement("div");
       actions.className = "hk-actions";
       const localCopy = !!(state.staffPreview || state.localWalkthrough);

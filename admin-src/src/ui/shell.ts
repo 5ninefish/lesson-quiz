@@ -246,7 +246,9 @@ function renderRoster(
     );
     ready = parsed.accepted;
     const dup = parsed.duplicates.map((d) => `${d.username} (${d.reason})`).join(", ");
+    const cohortName = names.get(programId) || programId;
     const lines = [
+      `Cohort: ${cohortName}`,
       `Accepted ${parsed.accepted.length}: ${parsed.accepted.map((r) => `${r.username}${r.email ? ` <${r.email}>` : ""}`).join(", ") || "none"}`,
       `Duplicates ${parsed.duplicates.length}: ${dup || "none"}`,
       `Rejected ${parsed.rejected.length}: ${parsed.rejected.map((r) => `line ${r.line} ${r.reason}`).join("; ") || "none"}`,
@@ -502,6 +504,7 @@ function renderMain(opts: ShellOpts): void {
       canEdit: opts.canEdit,
       writeEnabled: opts.writeEnabled,
       signedIn: Boolean(opts.account) && opts.account !== "demo",
+      walkthrough: opts.bookName.toLowerCase().includes("walkthrough"),
       onOpen: (id) => {
         onSelectProgramCb(id);
         onNavCb("overview");
@@ -586,6 +589,8 @@ function renderMain(opts: ShellOpts): void {
     wrap.append(t);
     main.append(wrap);
     startAttemptClock(main);
+    const walkthroughBook = opts.bookName.toLowerCase().includes("walkthrough");
+    if (!walkthroughBook) {
     const reset = el("section", { class: "release-card" });
     reset.append(el("h2", {}, "Reset allowance"));
     reset.append(
@@ -616,6 +621,7 @@ function renderMain(opts: ShellOpts): void {
     resetTools.append(studentSel, testSel, resetBtn);
     reset.append(resetTools);
     main.append(reset);
+    }
   } else if (opts.screen === "results") {
     pageHeading(main, "Results", "results");
     main.append(

@@ -117,6 +117,7 @@ export function mergeCourse(outline, lessons, tests) {
       lessonId: item.lessonId,
       assessmentId: item.assessmentId || "",
       skills: item.skills === true,
+      draft: String(item.lessonId || "").indexOf("spring-") === 0,
       lesson: lesson,
       availability: availability,
       requirePre: !!(lesson && lesson.requirePre),
@@ -283,8 +284,30 @@ export function activityCanOpen(row) {
   return !!(row && row.availability === "open" && row.lesson);
 }
 
+const LATER_LESSON_OPEN_AT = {
+  "spring-internship-intro@2027": "2027-01-21T10:00:00.000Z",
+  "spring-needs-team@2027": "2027-01-28T10:00:00.000Z",
+  "spring-presentation@2027": "2027-01-28T10:00:00.000Z",
+  "spring-required-forms@2027": "2027-01-28T10:00:00.000Z",
+  "spring-stem-culture@2027": "2027-02-03T10:00:00.000Z",
+};
+
+const POST_OPEN_AT = {
+  "COL-APP": "2027-01-20T10:00:00.000Z",
+  "COL-PS": "2027-01-20T10:00:00.000Z",
+  "MENT-INT": "2027-01-21T10:00:00.000Z",
+  "COL-PAY": "2027-01-27T10:00:00.000Z",
+  "MENT-SORT": "2027-01-27T10:00:00.000Z",
+  "MENT-SCI": "2027-02-03T10:00:00.000Z",
+  "COL-PRE": "2027-02-04T10:00:00.000Z",
+  "COL-CAREER": "2027-02-04T10:00:00.000Z",
+  "COL-SERV": "2027-02-10T10:00:00.000Z",
+  "COL-EARLY": "2027-02-10T10:00:00.000Z",
+};
+
 export function walkthroughRelease(now) {
   const programId = "spring-2027-walkthrough";
+  const kickoff = "2027-01-16T10:00:00.000Z";
   const lessons = [];
   const tests = [];
   SPRING_OUTLINE.forEach(function (item) {
@@ -293,21 +316,23 @@ export function walkthroughRelease(now) {
         programId: programId,
         lessonId: item.lessonId,
         enabled: true,
-        openAt: "",
+        openAt: LATER_LESSON_OPEN_AT[item.lessonId] || "",
         closeAt: "",
         requirePre: false,
       });
     }
     if (item.assessmentId) {
       ["PRE", "POST"].forEach(function (phase) {
+        const atKickoff = phase === "PRE";
         tests.push({
           programId: programId,
           testId: item.assessmentId,
           phase: phase,
           enabled: true,
-          state: "open",
+          state: atKickoff ? "open" : "scheduled",
           title: item.title,
           maxTries: 1,
+          openAt: atKickoff ? kickoff : (POST_OPEN_AT[item.assessmentId] || ""),
         });
       });
     }
@@ -317,7 +342,7 @@ export function walkthroughRelease(now) {
     programName: "Spring 2027 staff walkthrough",
     programLessons: lessons,
     programTests: tests,
-    now: now || "2027-01-16T10:00:00.000Z",
+    now: now || kickoff,
   });
 }
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { renderShell, resetChromeForTests } from "./shell";
 import { observedWorkbook } from "../fixtures/observed";
 import { buildSnapshot } from "../workbook/snapshot";
+import { applySpringWalkthrough, WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
 
 function opts(over: Partial<Parameters<typeof renderShell>[0]> = {}) {
   document.body.innerHTML = '<div id="app"></div>';
@@ -299,5 +300,55 @@ describe("search input", () => {
     expect(button.textContent).toBe("Preview as student");
     button.click();
     expect(called).toBe(1);
+  });
+
+  it("names the walkthrough cohort on roster preview and keeps edit controls off", () => {
+    const snap = applySpringWalkthrough(buildSnapshot(observedWorkbook()));
+    opts({
+      snap,
+      screen: "roster",
+      bookName: "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)",
+      selectedProgramId: WALKTHROUGH_PROGRAM_ID,
+      writeEnabled: false,
+    });
+    const box = document.getElementById("roster-import") as HTMLTextAreaElement;
+    box.value = "newstudent, newstudent@example.edu, assigned-password";
+    const preview = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Preview import");
+    (preview as HTMLButtonElement).click();
+    const text = document.getElementById("roster-import-preview")?.textContent || "";
+    expect(text).toContain("Cohort: Spring 2027 staff walkthrough");
+    expect(text).toMatch(/Accepted 1: newstudent/);
+    const save = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    opts({
+      snap,
+      screen: "programs",
+      bookName: "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)",
+      selectedProgramId: WALKTHROUGH_PROGRAM_ID,
+    });
+    const buttons = [...document.querySelectorAll("main button")].map((b) => b.textContent);
+    expect(buttons).not.toContain("Edit assignments");
+    expect(buttons).not.toContain("Edit lessons");
+    expect(buttons).not.toContain("Archive");
+    expect(buttons).not.toContain("Duplicate configuration");
+    expect(buttons).not.toContain("Create program");
+    expect(document.body.textContent || "").toMatch(/open 10/);
+    expect(document.body.textContent || "").toMatch(/scheduled 10/);
+    opts({
+      snap,
+      screen: "attempts",
+      bookName: "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)",
+      selectedProgramId: WALKTHROUGH_PROGRAM_ID,
+    });
+    expect(document.body.textContent || "").not.toMatch(/Reset allowance/);
+    opts({
+      snap,
+      screen: "missing",
+      bookName: "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)",
+      selectedProgramId: WALKTHROUGH_PROGRAM_ID,
+    });
+    const missing = document.querySelector("main")?.textContent || "";
+    expect(missing).not.toMatch(/\(POST\)/);
+    expect(missing).toMatch(/\(PRE\)/);
   });
 });

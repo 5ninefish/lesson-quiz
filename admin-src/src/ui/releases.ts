@@ -1,5 +1,6 @@
 import { formatHst, phaseOf, secondsToMinutes } from "../programs/ids";
 import { releaseMutation } from "../releases/mutations";
+import { WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
 import type { DashboardSnapshot, MutationPreview, ProgramTestView } from "../types";
 import { confirmDialog } from "./dialogs";
 import { el } from "./dom";
@@ -14,6 +15,15 @@ export function renderReleases(
   onApply: (preview: MutationPreview) => void,
 ): void {
   pageHeading(main, "Releases", "releases");
+  if (programId === WALKTHROUGH_PROGRAM_ID) {
+    main.append(
+      el(
+        "p",
+        {},
+        "Jan 16 kickoff: the ten PREs are Open. POSTs are Upcoming. Later lessons are Upcoming on Lessons & tests. Technology stays Instructor-led. This demo cohort does not change live release rules.",
+      ),
+    );
+  }
   main.append(
     el(
       "p",

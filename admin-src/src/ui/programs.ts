@@ -35,6 +35,7 @@ export function renderPrograms(
     onDuplicate: (id: string) => void;
     onInit: () => void;
     onSeed: () => void;
+    walkthrough?: boolean;
   },
 ): void {
   pageHeading(main, "Programs", "programs");
@@ -76,15 +77,17 @@ export function renderPrograms(
     return;
   }
 
-  const create = el("button", { type: "button", class: "primary program-create" }, "Create program");
-  create.onclick = () => opts.onWizard();
-  main.append(create);
-  const hasHokulani = snap.programs.some((p) => p.programId === "hokulani");
-  if (!hasHokulani) {
-    const seed = el("button", { type: "button", class: "program-create" }, "Seed Hōkūlani");
-    seed.disabled = !opts.writeEnabled;
-    seed.onclick = () => opts.onSeed();
-    main.append(seed);
+  if (!opts.walkthrough) {
+    const create = el("button", { type: "button", class: "primary program-create" }, "Create program");
+    create.onclick = () => opts.onWizard();
+    main.append(create);
+    const hasHokulani = snap.programs.some((p) => p.programId === "hokulani");
+    if (!hasHokulani) {
+      const seed = el("button", { type: "button", class: "program-create" }, "Seed Hōkūlani");
+      seed.disabled = !opts.writeEnabled;
+      seed.onclick = () => opts.onSeed();
+      main.append(seed);
+    }
   }
 
   for (const program of snap.programs) {
@@ -126,8 +129,12 @@ export function renderPrograms(
     };
     const dup = el("button", { type: "button" }, "Duplicate configuration");
     dup.onclick = () => opts.onDuplicate(program.programId);
-    actions.append(open, copyS, copyI, edit, lessons, arch, dup);
+    actions.append(open, copyS, copyI);
+    if (!opts.walkthrough) actions.append(edit, lessons, arch, dup);
     card.append(actions);
+    if (opts.walkthrough) {
+      card.append(el("p", { class: "muted" }, "Roster and program edits are off in this demo."));
+    }
     main.append(card);
   }
 }
