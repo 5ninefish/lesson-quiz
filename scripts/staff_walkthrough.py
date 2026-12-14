@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Local Spring 2027 staff walkthrough.
 
-Binds 127.0.0.1 only. Serves this repo, Director media, and the private
+Binds 127.0.0.1 only. Serves the dashboard assets, Director media, and the private
 instruments. Does not write a roster, send mail, or call Google.
 
 Synthetic student sign-in works only against this process:
@@ -340,6 +340,35 @@ def reset_progress() -> dict:
         return data
 
 
+DENIED_PARTS = {"node_modules", "admin-src", "scripts"}
+DENIED_SUFFIXES = {".map", ".md", ".py", ".ts", ".tsx", ".command"}
+ASSET_PREFIXES = ("admin-v2/", "lessons/", "images/")
+
+
+def repo_asset_allowed(rel: str) -> bool:
+    """Dashboard files only. Dot paths, source, and project metadata stay unserved."""
+    if not rel or rel[0] in {"/", chr(92)} or chr(92) in rel:
+        return False
+    parts = tuple(Path(rel).parts)
+    if not parts:
+        return False
+    if any(part in {"", ".", ".."} or part.startswith(".") for part in parts):
+        return False
+    if any(part in DENIED_PARTS for part in parts):
+        return False
+    lower = parts[-1].lower()
+    suffix = Path(lower).suffix
+    if suffix in DENIED_SUFFIXES or lower.endswith(".command"):
+        return False
+    if lower.startswith("package") and lower.endswith(".json"):
+        return False
+    if lower.startswith("tsconfig"):
+        return False
+    if rel == "index.html":
+        return True
+    return rel.startswith(ASSET_PREFIXES)
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt: str, *args) -> None:
         # Do not log request bodies or query that could include answers.
@@ -373,6 +402,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
+        if path == "/staff-private/mode":
+            self._json(200, {"walkthrough": True})
+            return
         if path == "/staff-private/catalog":
             catalog = []
             for number in FILES:
@@ -432,8 +464,13 @@ class Handler(BaseHTTPRequestHandler):
         rel = path.lstrip("/") or "index.html"
         if rel.endswith("/"):
             rel += "index.html"
+        if not repo_asset_allowed(rel):
+            self._send(404, b"missing", "text/plain")
+            return
         file_path = (ROOT / rel).resolve()
-        if ROOT not in file_path.parents and file_path != ROOT:
+        try:
+            file_path.relative_to(ROOT)
+        except ValueError:
             self._send(403, b"no", "text/plain")
             return
         if not file_path.is_file():
@@ -448,9 +485,15 @@ class Handler(BaseHTTPRequestHandler):
             ".json": "application/json; charset=utf-8",
             ".svg": "image/svg+xml",
             ".png": "image/png",
+            ".jpg": "image/jpeg",
+            ".jpeg": "image/jpeg",
+            ".gif": "image/gif",
+            ".webp": "image/webp",
+            ".mp4": "video/mp4",
+            ".webm": "video/webm",
             ".vtt": "text/vtt; charset=utf-8",
-            ".md": "text/plain; charset=utf-8",
-            ".map": "application/json",
+            ".woff": "font/woff",
+            ".woff2": "font/woff2",
         }
         self._send(200, file_path.read_bytes(), types.get(suffix, "application/octet-stream"))
 

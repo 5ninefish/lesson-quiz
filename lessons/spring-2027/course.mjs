@@ -322,8 +322,38 @@ export function walkthroughRelease(now) {
 }
 
 
+/** True when same-origin GET /staff-private/mode identified this origin as the demo.
+ * status is null on network error or timeout. A 404 is production.
+ * An error or timeout stays fail-closed on loopback, and on an origin already confirmed. */
+export function walkthroughDemoFromProbe(status, body, hostname, originConfirmed) {
+  if (status === 200 && body && body.walkthrough === true) return true;
+  if (status === 200 || status === 404) return false;
+  if (hostname === "127.0.0.1" || hostname === "localhost") return true;
+  if (originConfirmed === true) return true;
+  return false;
+}
+
+/** Loopback fail-closed check used when the probe itself did not return. */
 export function shouldPostWalkthroughLogin(hostname) {
-  return hostname === "127.0.0.1" || hostname === "localhost";
+  return walkthroughDemoFromProbe(null, null, hostname, false);
+}
+
+/** Walkthrough mode never continues into the production sign-in call. */
+export function walkthroughLoginDisposition(demo, localResult) {
+  if (demo !== true) return "production";
+  if (localResult === "ok") return "done";
+  return "stop";
+}
+
+/** Keep lesson links on this origin during the demo, including a tunnel hostname. */
+export function lessonHrefForOrigin(url, preview, demo) {
+  let href = url || "";
+  if (demo === true) {
+    const i = href.indexOf("/lessons/");
+    if (i >= 0) href = href.slice(i + 1);
+  }
+  if (preview && href) href += (href.indexOf("?") >= 0 ? "&" : "?") + "staffPreview=1";
+  return href;
 }
 
 /** Mark PRE/POST submitted from walkthrough records. Records are counts only. */

@@ -97,6 +97,8 @@ function render(data) {
 var back = document.getElementById("back-course");
 if (back) {
   var signedIn = "";
+  var onDemo = false;
   try { signedIn = sessionStorage.getItem("hokulani-walkthrough-user") || ""; } catch (e) { signedIn = ""; }
-  back.href = signedIn ? "../../index.html" : "../../index.html?staffPreview=1";
+  try { onDemo = sessionStorage.getItem("hokulani-walkthrough-origin") === location.origin; } catch (e) { onDemo = false; }
+  back.href = (signedIn || onDemo) ? "../../index.html" : "../../index.html?staffPreview=1";
 }

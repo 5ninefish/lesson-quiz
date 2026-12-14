@@ -1,15 +1,32 @@
 (function () {
   function spring() { return window.HokuSpring; }
 
-  function activityHref(url, preview) {
-    let href = url || "";
+  function walkthroughDemoNow() {
     try {
+      if (window.__hokuWalkthrough === true) return true;
+      if (sessionStorage.getItem("hokulani-walkthrough-origin") === location.origin) return true;
       const host = location.hostname;
-      if (host === "localhost" || host === "127.0.0.1" || location.protocol === "file:") {
-        const i = href.indexOf("/lessons/");
-        if (i >= 0) href = href.slice(i + 1);
-      }
+      if (host === "localhost" || host === "127.0.0.1" || location.protocol === "file:") return true;
     } catch (e) {}
+    return false;
+  }
+
+  function afterDemoKnown(run) {
+    const ready = window.__hokuDemoReady;
+    if (ready && typeof ready.then === "function") ready.then(run, run);
+    else run();
+  }
+
+  function activityHref(url, preview) {
+    const demo = walkthroughDemoNow();
+    if (window.HokuSpring && window.HokuSpring.lessonHrefForOrigin) {
+      return window.HokuSpring.lessonHrefForOrigin(url, preview, demo);
+    }
+    let href = url || "";
+    if (demo) {
+      const i = href.indexOf("/lessons/");
+      if (i >= 0) href = href.slice(i + 1);
+    }
     if (preview && href) href += (href.indexOf("?") >= 0 ? "&" : "?") + "staffPreview=1";
     return href;
   }
@@ -78,7 +95,7 @@
       const open = api.activityCanOpen(row) && row.lesson && row.lesson.url && !(row.lesson && window.preGateClosed && preGateClosed(row.lesson));
       if (row.availability === "open" && row.lesson) {
         actions.appendChild(button(row.skills ? "Open existing activity" : "Open activity", function () {
-          openTeachingLesson(row.lesson);
+          afterDemoKnown(function () { openTeachingLesson(row.lesson); });
         }, !open));
       }
       if (row.skills && row.availability === "open" && row.lesson) {
@@ -87,7 +104,7 @@
             setError("lesson-select-error", "Complete the PRE for this lesson before the activities.");
             return;
           }
-          location.href = skillsHref(!!state.staffPreview);
+          afterDemoKnown(function () { location.href = skillsHref(!!state.staffPreview); });
         }, !open));
       }
       card.append(title, meta, assess, actions);
@@ -143,7 +160,9 @@
       const can = localCopy || (window.phaseActionable && phaseActionable(row.card));
       actions.appendChild(button(localCopy ? "Open staff copy" : "Start " + row.phase, function () {
         if (localCopy) {
-          location.href = "lessons/spring-2027/staff-test.html?lesson=" + encodeURIComponent(row.number) + "&phase=" + encodeURIComponent(row.phase);
+          afterDemoKnown(function () {
+            location.href = "lessons/spring-2027/staff-test.html?lesson=" + encodeURIComponent(row.number) + "&phase=" + encodeURIComponent(row.phase);
+          });
           return;
         }
         startLesson(row.card.testId, row.card.testId, row.phase, row.card.programId || state.programId);

@@ -9,12 +9,15 @@ import {
   activityCanOpen,
   applyRecordedAttempts,
   buildStaffPreview,
+  lessonHrefForOrigin,
   mergeCourse,
   shouldPostWalkthroughLogin,
   otherAssignedTests,
   pairedChange,
   readPreviewPayload,
   springAssessmentRows,
+  walkthroughDemoFromProbe,
+  walkthroughLoginDisposition,
   walkthroughRelease,
 } from "../../../lessons/spring-2027/course.mjs";
 import { applySpringWalkthrough, applyWalkthroughRecords, SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_PROGRAM_ID } from "./walkthrough";
@@ -144,7 +147,7 @@ describe("spring course outline", () => {
 });
 
 describe("spring staff walkthrough", () => {
-  it("loads sixteen open lessons and ten identical pre and post forms with no items", () => {
+  it("loads sixteen open lessons and ten identical pre and post forms with no items", async () => {
     const payload = walkthroughRelease("2027-01-16T10:00:00.000Z");
     expect(payload.programId).toBe(WALKTHROUGH_PROGRAM_ID);
     expect(payload.lessons).toHaveLength(16);
@@ -168,9 +171,73 @@ describe("spring staff walkthrough", () => {
     expect(shouldPostWalkthroughLogin("127.0.0.1")).toBe(true);
     expect(shouldPostWalkthroughLogin("localhost")).toBe(true);
     expect(shouldPostWalkthroughLogin("5ninefish.github.io")).toBe(false);
+    expect(walkthroughDemoFromProbe(200, { walkthrough: true }, "random.trycloudflare.com", false)).toBe(true);
+    expect(walkthroughDemoFromProbe(404, null, "5ninefish.github.io", false)).toBe(false);
+    expect(walkthroughDemoFromProbe(404, null, "127.0.0.1", true)).toBe(false);
+    expect(walkthroughDemoFromProbe(200, { walkthrough: false }, "127.0.0.1", false)).toBe(false);
+    expect(walkthroughDemoFromProbe(null, null, "127.0.0.1", false)).toBe(true);
+    expect(walkthroughDemoFromProbe(null, null, "localhost", false)).toBe(true);
+    expect(walkthroughDemoFromProbe(null, null, "random.trycloudflare.com", false)).toBe(false);
+    expect(walkthroughDemoFromProbe(null, null, "random.trycloudflare.com", true)).toBe(true);
+    expect(walkthroughLoginDisposition(true, "denied")).toBe("stop");
+    expect(walkthroughLoginDisposition(true, "unavailable")).toBe("stop");
+    expect(walkthroughLoginDisposition(true, "skip")).toBe("stop");
+    expect(walkthroughLoginDisposition(true, "ok")).toBe("done");
+    expect(walkthroughLoginDisposition(false, "skip")).toBe("production");
+    expect(lessonHrefForOrigin("https://5ninefish.github.io/lesson-quiz/lessons/ment-interviews/", false, true)).toBe("lessons/ment-interviews/");
+    expect(lessonHrefForOrigin("https://5ninefish.github.io/lesson-quiz/lessons/ment-interviews/", false, false)).toBe("https://5ninefish.github.io/lesson-quiz/lessons/ment-interviews/");
     const page = readFileSync("index.html", "utf8");
-    expect(page).toContain("shouldPostWalkthroughLogin");
-    expect(page).toContain("if (!loopbackPage()) return 'skip';");
+    expect(page).toContain("walkthroughDemoFromProbe");
+    expect(page).toContain("walkthroughLoginDisposition");
+    expect(page).toContain("/staff-private/mode");
+    expect(page).not.toContain("if (!loopbackPage()) return 'skip';");
+    const loginFn = page.slice(page.indexOf("async function login("), page.indexOf("function logout("));
+    const stopAt = loginFn.indexOf("route === 'stop'");
+    const apiAt = loginFn.indexOf("await api(");
+    expect(stopAt).toBeGreaterThan(-1);
+    expect(apiAt).toBeGreaterThan(stopAt);
+    expect(loginFn).toContain("if (demo && route === 'production') route = 'stop';");
+    const dash = readFileSync("lessons/spring-2027/dashboard.js", "utf8");
+    expect(dash).toContain("lessonHrefForOrigin");
+    expect(dash).toContain("hokulani-walkthrough-origin");
+    expect(dash).toContain("staff-test.html");
+    const staffTest = readFileSync("lessons/spring-2027/staff-test.js", "utf8");
+    expect(staffTest).toContain('back.href = (signedIn || onDemo) ? "../../index.html"');
+    const childSpecifier = "node:child_process";
+    const child = (await import(childSpecifier)) as {
+      spawnSync: (
+        command: string,
+        args: readonly string[],
+        options: { encoding: "utf8" },
+      ) => { status: number | null; stdout: string };
+    };
+    const assetProbe = child.spawnSync("python3", ["-c", [
+      "import sys",
+      "sys.path.insert(0, 'scripts')",
+      "import staff_walkthrough as server",
+      "checks = [",
+      " ('index.html', True),",
+      " ('admin-v2/index.html', True),",
+      " ('lessons/spring-2027/course.mjs', True),",
+      " ('images/cs_q4_code.png', True),",
+      " ('.git/HEAD', False),",
+      " ('scripts/staff_walkthrough.py', False),",
+      " ('admin-src/src/main.ts', False),",
+      " ('node_modules/x/package.json', False),",
+      " ('admin-v2/assets/app.js.map', False),",
+      " ('WALKTHROUGH.md', False),",
+      " ('package.json', False),",
+      " ('package-lock.json', False),",
+      " ('tsconfig.json', False),",
+      " ('Start Hokulani Walkthrough.command', False),",
+      " ('lessons/../../.git/HEAD', False),",
+      " ('lessons/spring-2027/media/note.md', False),",
+      "]",
+      "bad = [rel for rel, want in checks if server.repo_asset_allowed(rel) != want]",
+      "print('ok' if not bad else ','.join(bad))",
+    ].join("\n")], { encoding: "utf8" });
+    expect(assetProbe.status).toBe(0);
+    expect(assetProbe.stdout.trim()).toBe("ok");
     const recorded = applyRecordedAttempts(payload, [
       { lesson: "04", phase: "PRE", correct: 3, total: 8 },
       { lesson: "03", phase: "PRE", correct: 2, total: 5 },
@@ -227,9 +294,32 @@ describe("spring staff walkthrough", () => {
     expect(packed).not.toMatch(/instructor key/i);
     expect(packed).not.toMatch(/answer key/i);
     const server = readFileSync("scripts/staff_walkthrough.py", "utf8");
-    expect(server).not.toMatch(/\["[abcd]"/);
+        expect(server).toContain('"/staff-private/mode"');
+    expect(server).toContain("repo_asset_allowed");
+expect(server).not.toMatch(/\["[abcd]"/);
     const staffPage = readFileSync("lessons/spring-2027/staff-test.html", "utf8");
     expect(staffPage).not.toMatch(/<input/i);
+  });
+});
+
+describe("spring walkthrough sign-in stays off the live workbook", () => {
+  it("opens Spring walkthrough without Google or a workbook read", () => {
+    const main = readFileSync("admin-src/src/main.ts", "utf8");
+    const start = main.indexOf("async function loadSpringWalkthrough");
+    const end = main.indexOf("async function resetWalkthroughData");
+    const fn = main.slice(start, end);
+    expect(start).toBeGreaterThan(-1);
+    expect(fn).toContain("reloadWalkthrough");
+    expect(fn).not.toContain("loadRawWorkbook");
+    expect(fn).not.toMatch(/loadRawWorkbook|refreshLive|waitForGoogleSignIn|sheets\.googleapis/);
+    const reload = main.slice(main.indexOf("async function reloadWalkthrough"), main.indexOf("async function loadSpringWalkthrough"));
+    expect(reload).toContain("applySpringWalkthrough");
+    expect(reload).toContain("readWalkthroughRecords");
+    expect(reload).toContain("The live workbook was not opened.");
+    expect(reload).not.toMatch(/loadRawWorkbook|sheets\.googleapis/);
+    const reader = main.slice(main.indexOf("async function readWalkthroughRecords"), main.indexOf("async function reloadWalkthrough"));
+    expect(reader).toContain("/staff-private/progress");
+    expect(reader).not.toMatch(/loadRawWorkbook|sheets\.googleapis|accounts\.google/);
   });
 });
 

@@ -6,10 +6,13 @@
 <title>Hōkūlani</title>
 <script>
 try {
-  var loopbackHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
-  var walkthroughUser = loopbackHost && sessionStorage.getItem('hokulani-walkthrough-user');
-  var productionSession = !loopbackHost && sessionStorage.getItem('hokulani-dashboard-session');
-  if (walkthroughUser || productionSession) {
+  var hostName = location.hostname;
+  var loopbackHost = hostName === '127.0.0.1' || hostName === 'localhost';
+  var originMarked = sessionStorage.getItem('hokulani-walkthrough-origin') === location.origin;
+  var walkthroughUser = sessionStorage.getItem('hokulani-walkthrough-user');
+  var demoResume = walkthroughUser && (originMarked || loopbackHost);
+  var productionSession = !loopbackHost && !originMarked && sessionStorage.getItem('hokulani-dashboard-session');
+  if (demoResume || productionSession) {
     document.documentElement.classList.add('resume-dash');
   }
 } catch (e) {}
@@ -589,12 +592,58 @@ async function api(body, retries = 0) {
 
 // ── Login ─────────────────────────────────────────────────────────────────────
 
-function loopbackPage() {
-  const host = location.hostname;
-  if (window.HokuSpring && window.HokuSpring.shouldPostWalkthroughLogin) {
-    return window.HokuSpring.shouldPostWalkthroughLogin(host) === true;
+function originAlreadyWalkthrough() {
+  try {
+    return sessionStorage.getItem('hokulani-walkthrough-origin') === location.origin;
+  } catch (e) {
+    return false;
   }
-  return host === '127.0.0.1' || host === 'localhost';
+}
+
+function rememberWalkthroughOrigin(demo) {
+  window.__hokuWalkthrough = demo === true;
+  try {
+    if (demo) sessionStorage.setItem('hokulani-walkthrough-origin', location.origin);
+    else sessionStorage.removeItem('hokulani-walkthrough-origin');
+  } catch (e) {}
+}
+
+function detectWalkthroughDemo() {
+  if (!window.__hokuDemoReady) {
+    window.__hokuDemoReady = (async function () {
+      const host = location.hostname;
+      let status = null;
+      let body = null;
+      const ctrl = new AbortController();
+      const timer = setTimeout(function () { ctrl.abort(); }, 1500);
+      try {
+        const res = await fetch('/staff-private/mode', { signal: ctrl.signal, cache: 'no-store' });
+        status = res.status;
+        if (status === 200) {
+          try { body = await res.json(); } catch (e) { body = null; }
+        }
+      } catch (e) {
+        status = null;
+        body = null;
+      } finally {
+        clearTimeout(timer);
+      }
+      const confirmed = originAlreadyWalkthrough();
+      let demo;
+      if (window.HokuSpring && window.HokuSpring.walkthroughDemoFromProbe) {
+        demo = window.HokuSpring.walkthroughDemoFromProbe(status, body, host, confirmed) === true;
+      } else if (status === 200 && body && body.walkthrough === true) {
+        demo = true;
+      } else if (status === 200 || status === 404) {
+        demo = false;
+      } else {
+        demo = host === '127.0.0.1' || host === 'localhost' || confirmed;
+      }
+      rememberWalkthroughOrigin(demo);
+      return demo;
+    })();
+  }
+  return window.__hokuDemoReady;
 }
 
 function adoptWalkthrough(username, payload) {
@@ -619,7 +668,8 @@ function adoptWalkthrough(username, payload) {
 }
 
 async function localWalkthroughLogin(username, password) {
-  if (!loopbackPage()) return 'skip';
+  const demo = await detectWalkthroughDemo();
+  if (!demo) return 'skip';
   let res;
   try {
     res = await fetch('/staff-private/login', {
@@ -630,7 +680,7 @@ async function localWalkthroughLogin(username, password) {
   } catch (e) {
     return 'unavailable';
   }
-  if (res.status === 401 || res.status === 403) return 'denied';
+  if (res.status === 401 || res.status === 403 || res.status === 404) return 'denied';
   if (!res.ok) return 'unavailable';
   let data = null;
   try { data = await res.json(); } catch (e) { return 'unavailable'; }
@@ -693,7 +743,15 @@ async function login() {
 
   try {
     const local = await localWalkthroughLogin(u, p);
-    if (local === 'denied' || local === 'unavailable') {
+    const demo = window.__hokuWalkthrough === true;
+    let route = 'production';
+    if (window.HokuSpring && window.HokuSpring.walkthroughLoginDisposition) {
+      route = window.HokuSpring.walkthroughLoginDisposition(demo, local);
+    } else if (demo) {
+      route = local === 'ok' ? 'done' : 'stop';
+    }
+    if (demo && route === 'production') route = 'stop';
+    if (route === 'stop') {
       document.documentElement.classList.remove('resume-dash');
       show('view-login');
       setError('login-error', local === 'denied'
@@ -702,7 +760,7 @@ async function login() {
       btn.textContent = 'Sign In'; btn.disabled = false;
       return;
     }
-    if (local === 'ok') {
+    if (route === 'done') {
       btn.textContent = 'Sign In'; btn.disabled = false;
       return;
     }
@@ -1886,11 +1944,13 @@ document.getElementById('username').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('password').focus();
 });
 
-(function resumeDashboard() {
+(async function resumeDashboard() {
+  const demoPromise = detectWalkthroughDemo();
   try {
     if (new URLSearchParams(location.search).get('staffPreview') === '1') return;
   } catch (e) {}
-  if (loopbackPage()) {
+  const demo = await demoPromise;
+  if (demo) {
     let walkUser = '';
     try { walkUser = sessionStorage.getItem('hokulani-walkthrough-user') || ''; } catch (e) { walkUser = ''; }
     if (walkUser) {
@@ -1898,6 +1958,8 @@ document.getElementById('username').addEventListener('keydown', e => {
       document.getElementById('view-login').classList.add('hidden');
       document.getElementById('portal').classList.remove('hidden');
       resumeWalkthrough(walkUser);
+    } else {
+      document.documentElement.classList.remove('resume-dash');
     }
     return;
   }
