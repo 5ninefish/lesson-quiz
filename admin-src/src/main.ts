@@ -19,6 +19,9 @@ import { PUBLISHED_LESSONS } from "./teaching";
 import type { LessonDraft } from "./ui/lessons";
 import { confirmDialog } from "./ui/dialogs";
 import { clearStaySignedIn } from "./ui/relogin-warning";
+import { PREVIEW_STORAGE_KEY, buildStaffPreview } from "../../lessons/spring-2027/course.mjs";
+import { WALKTHROUGH_PROGRAM_ID, applySpringWalkthrough, applyWalkthroughRecords, type WalkthroughAttemptRecord } from "./spring/walkthrough";
+import { observedWorkbook } from "./fixtures/observed";
 
 let screen: Screen = "programs";
 let snap: DashboardSnapshot | null = null;
@@ -29,9 +32,10 @@ let writeEnabled = false;
 let selectedProgramId: string = PROGRAM.legacyDefaultProgramId;
 let wizard: WizardState | null = null;
 let query = "";
+let walkthroughMode = false;
 let banner: { kind: "ok" | "warn" | "err"; text: string } | null = {
   kind: "warn",
-  text: "Sign in with UH Google to read the live student workbook, or load the demo to show staff.",
+  text: "Sign in with UH Google to read the live student workbook, or open Spring walkthrough for tomorrow's synthetic staff session.",
 };
 
 function paint(): void {
@@ -49,16 +53,35 @@ function paint(): void {
     onNav: (s) => {
       if (s === "wizard" && !wizard) wizard = emptyWizard();
       screen = s;
+      if (walkthroughMode) {
+        void reloadWalkthrough();
+        return;
+      }
       paint();
     },
     onSearch: (q) => {
       query = q;
     },
     onRefresh: () => {
+      if (walkthroughMode) {
+        void reloadWalkthrough("Walkthrough records reloaded. The live workbook was not opened.");
+        return;
+      }
+      if (account === "demo") {
+        banner = { kind: "warn", text: "This session is synthetic. Refresh does not open the live workbook." };
+        paint();
+        return;
+      }
       void refreshLive();
     },
     onDemo: () => {
       void loadDemo();
+    },
+    onSpringWalkthrough: () => {
+      void loadSpringWalkthrough();
+    },
+    onResetWalkthrough: () => {
+      void resetWalkthroughData();
     },
     onSignIn: () => {
       void startSignIn();
@@ -66,6 +89,7 @@ function paint(): void {
     onSignOut: () => {
       clearStaySignedIn();
       clearAccessToken();
+      walkthroughMode = false;
       snap = null;
       account = "";
       canEdit = false;
@@ -76,6 +100,25 @@ function paint(): void {
     onSelectProgram: (id) => {
       selectedProgramId = id;
       paint();
+    },
+    onPreviewStudent: () => {
+      if (!snap || !selectedProgramId) {
+        banner = { kind: "warn", text: "Choose a cohort before opening the student preview." };
+        paint();
+        return;
+      }
+      const program = snap.programs.find((item) => item.programId === selectedProgramId);
+      const payload = buildStaffPreview({
+        programId: selectedProgramId,
+        programName: program?.programName || selectedProgramId,
+        programLessons: snap.programLessons,
+        programTests: snap.programTests,
+        now: new Date().toISOString(),
+      });
+      sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(payload));
+      const url = new URL("../index.html", window.location.href);
+      url.searchParams.set("staffPreview", "1");
+      window.open(url.toString(), "hokulani-student-preview");
     },
     onWizardChange: (w) => {
       wizard = w;
@@ -779,8 +822,59 @@ async function startSignIn(): Promise<void> {
   client.requestAccessToken({ prompt: "select_account" });
 }
 
+async function readWalkthroughRecords(): Promise<WalkthroughAttemptRecord[]> {
+  const res = await fetch("/staff-private/progress");
+  if (!res.ok) throw new Error("progress");
+  const data = await res.json();
+  const rows = Array.isArray(data.attempts) ? data.attempts : [];
+  return rows.filter((row: WalkthroughAttemptRecord) => row && typeof row.username === "string" && typeof row.lesson === "string");
+}
+
+async function reloadWalkthrough(note?: string): Promise<void> {
+  const base = applySpringWalkthrough(buildSnapshot(observedWorkbook()));
+  try {
+    const records = await readWalkthroughRecords();
+    snap = applyWalkthroughRecords(base, records);
+  } catch {
+    snap = base;
+    banner = { kind: "warn", text: "Walkthrough records did not load. The live workbook was not opened." };
+    paint();
+    return;
+  }
+  if (note) banner = { kind: "ok", text: note };
+  paint();
+}
+
+async function loadSpringWalkthrough(): Promise<void> {
+  walkthroughMode = true;
+  bookName = "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)";
+  account = "demo";
+  canEdit = false;
+  writeEnabled = false;
+  selectedProgramId = WALKTHROUGH_PROGRAM_ID;
+  screen = "roster";
+  banner = {
+    kind: "ok",
+    text: "Synthetic Spring 2027 cohort. Preview as student opens the student dashboard. Submitted staff copies stay on this computer for the three synthetic accounts. The live workbook is not opened.",
+  };
+  await reloadWalkthrough();
+}
+
+async function resetWalkthroughData(): Promise<void> {
+  if (!walkthroughMode) return;
+  try {
+    const res = await fetch("/staff-private/reset", { method: "POST" });
+    if (!res.ok) throw new Error("reset");
+  } catch {
+    banner = { kind: "err", text: "Walkthrough reset did not run. The live workbook was not opened." };
+    paint();
+    return;
+  }
+  await reloadWalkthrough("Walkthrough data restored to the seed. The live workbook was not opened.");
+}
+
 async function loadDemo(): Promise<void> {
-  const { observedWorkbook } = await import("./fixtures/observed");
+  walkthroughMode = false;
   snap = buildSnapshot(observedWorkbook());
   bookName = "Demo (synthetic; not a Google Sheet)";
   account = "demo";

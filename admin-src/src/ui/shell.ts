@@ -63,6 +63,9 @@ export type ShellOpts = {
   onResetCycle: (username: string, testId: string) => void;
   onSaveLessons: (programId: string, lessons: LessonDraft[]) => void;
   onRegisterLessons: () => void;
+  onPreviewStudent?: () => void;
+  onSpringWalkthrough?: () => void;
+  onResetWalkthrough?: () => void;
 };
 
 let onSearchCb: (q: string) => void = () => {};
@@ -85,6 +88,9 @@ let onImportRosterCb: (rows: RosterImportRow[]) => void = () => {};
 let onResetCycleCb: (username: string, testId: string) => void = () => {};
 let onSaveLessonsCb: (programId: string, lessons: LessonDraft[]) => void = () => {};
 let onRegisterLessonsCb: () => void = () => {};
+let onPreviewStudentCb: () => void = () => {};
+let onSpringWalkthroughCb: () => void = () => {};
+let onResetWalkthroughCb: () => void = () => {};
 let chromeReady = false;
 let rosterPage = 1;
 let rosterQuery = "";
@@ -140,6 +146,7 @@ function renderRoster(
   programId: string,
   query: string,
   bank: DashboardSnapshot["students"],
+  writeEnabled: boolean,
 ): void {
   pageHeading(main, "Roster", "roster");
   main.append(el("p", { class: "muted" }, "Open the list to see each test. Choosing one opens the student link. It does not change assignments. Add people to the shared bank here, then put them in a program with Edit assignments."));
@@ -224,23 +231,41 @@ function renderRoster(
 
   const add = el("section", { class: "release-card" });
   add.append(el("h2", {}, "Add students"));
-  add.append(el("p", { class: "muted" }, "One person per line: username, email, password. Email can be blank. This does not change existing accounts."));
+  add.append(el("p", { class: "muted" }, "CSV or one person per line: username, email, password. Email can be blank. A repeated username or email is a duplicate and is not added. This preview does not change existing accounts."));
   const box = el("textarea", { id: "roster-import", rows: "5" }) as HTMLTextAreaElement;
   box.placeholder = "ada, ada@example.edu, assigned-password";
+  const file = el("input", { type: "file", id: "roster-csv", accept: ".csv,text/csv,text/plain" }) as HTMLInputElement;
   const preview = el("div", { id: "roster-import-preview" });
   let ready: RosterImportRow[] = [];
   const previewBtn = el("button", { type: "button" }, "Preview import");
-  previewBtn.onclick = () => {
-    const parsed = parseRosterPaste(box.value, bank.map((s) => s.username));
+  const runPreview = () => {
+    const parsed = parseRosterPaste(
+      box.value,
+      bank.map((s) => s.username),
+      bank.map((s) => s.email),
+    );
     ready = parsed.accepted;
+    const dup = parsed.duplicates.map((d) => `${d.username} (${d.reason})`).join(", ");
     const lines = [
       `Accepted ${parsed.accepted.length}: ${parsed.accepted.map((r) => `${r.username}${r.email ? ` <${r.email}>` : ""}`).join(", ") || "none"}`,
-      `Duplicates ${parsed.duplicates.length}: ${parsed.duplicates.map((d) => d.username).join(", ") || "none"}`,
+      `Duplicates ${parsed.duplicates.length}: ${dup || "none"}`,
       `Rejected ${parsed.rejected.length}: ${parsed.rejected.map((r) => `line ${r.line} ${r.reason}`).join("; ") || "none"}`,
     ];
+    if (!writeEnabled) lines.push("Nothing is written. The live roster changes only after editing is on and you confirm.");
     preview.replaceChildren(...lines.map((line) => el("p", {}, line)));
-    saveBtn.disabled = ready.length === 0;
+    saveBtn.disabled = ready.length === 0 || !writeEnabled;
   };
+  previewBtn.onclick = runPreview;
+  file.addEventListener("change", () => {
+    const chosen = file.files && file.files[0];
+    if (!chosen) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      box.value = String(reader.result || "");
+      runPreview();
+    };
+    reader.readAsText(chosen);
+  });
   const saveBtn = el("button", { type: "button", class: "primary" }, "Add accepted students");
   saveBtn.disabled = true;
   saveBtn.onclick = () => {
@@ -248,7 +273,7 @@ function renderRoster(
     onImportRosterCb(ready);
   };
   const tools = el("div", { class: "toolbar" });
-  tools.append(previewBtn, saveBtn);
+  tools.append(file, previewBtn, saveBtn);
   add.append(box, tools, preview);
   main.append(add);
 }
@@ -295,6 +320,8 @@ function mountChrome(): void {
   cheat.onclick = () => openHelp("start");
   const demo = el("button", { type: "button", id: "btn-demo" }, "Load demo workbook");
   demo.onclick = () => onDemoCb();
+  const walkthrough = el("button", { type: "button", id: "btn-spring-walkthrough", class: "primary" }, "Spring walkthrough");
+  walkthrough.onclick = () => onSpringWalkthroughCb();
   const signin = el("button", { type: "button", class: "primary", id: "btn-signin" }, "Sign in with UH Google");
   signin.onclick = () => onSignInCb();
   const refresh = el("button", { type: "button", id: "btn-refresh" }, "Refresh");
@@ -303,7 +330,9 @@ function mountChrome(): void {
   signout.onclick = () => onSignOutCb();
   const edit = el("button", { type: "button", id: "btn-enable-editing" }, "Enable editing");
   edit.onclick = () => onEnableEditingCb();
-  ops.append(cheat, demo, signin, refresh, edit, signout);
+  const previewStudent = el("button", { type: "button", id: "btn-preview-student" }, "Preview as student");
+  previewStudent.onclick = () => onPreviewStudentCb();
+  ops.append(cheat, walkthrough, demo, previewStudent, signin, refresh, edit, signout);
   header.append(brandRow, ops);
   app.append(header);
 
@@ -467,7 +496,7 @@ function renderMain(opts: ShellOpts): void {
       () => onNavCb("overview"),
     );
   } else if (opts.screen === "roster") {
-    renderRoster(main, snap, opts.selectedProgramId || PROGRAM.legacyDefaultProgramId, opts.query, opts.snap.students);
+    renderRoster(main, snap, opts.selectedProgramId || PROGRAM.legacyDefaultProgramId, opts.query, opts.snap.students, opts.writeEnabled);
   } else if (opts.screen === "programs") {
     renderPrograms(main, opts.snap, opts.selectedProgramId, {
       canEdit: opts.canEdit,
@@ -659,6 +688,11 @@ function renderMain(opts: ShellOpts): void {
       ),
     );
   }
+  if (opts.bookName.toLowerCase().includes("walkthrough")) {
+    const reset = el("button", { type: "button", id: "reset-walkthrough-data" }, "Reset walkthrough data");
+    reset.onclick = () => onResetWalkthroughCb();
+    main.append(reset);
+  }
   applyFilter(liveQuery(opts.query));
 }
 
@@ -683,6 +717,9 @@ export function renderShell(opts: ShellOpts): void {
   onResetCycleCb = opts.onResetCycle;
   onSaveLessonsCb = opts.onSaveLessons;
   onRegisterLessonsCb = opts.onRegisterLessons;
+  onPreviewStudentCb = opts.onPreviewStudent || (() => {});
+  onSpringWalkthroughCb = opts.onSpringWalkthrough || (() => {});
+  onResetWalkthroughCb = opts.onResetWalkthrough || (() => {});
 
   if (!chromeReady || !document.getElementById("instructor-search")) mountChrome();
 
@@ -691,13 +728,14 @@ export function renderShell(opts: ShellOpts): void {
   const signedIn = Boolean(opts.account) && opts.account !== "demo";
   setText(
     "role",
-    !opts.account ? "Not signed in" : opts.account === "demo" ? "Demo" : opts.writeEnabled ? "Signed in, editing on" : "Signed in",
+    !opts.account ? "Not signed in" : opts.account === "demo" ? (opts.bookName.toLowerCase().includes("walkthrough") ? "Synthetic walkthrough" : "Demo") : opts.writeEnabled ? "Signed in, editing on" : "Signed in",
   );
   setShown("btn-signin", !signedIn);
   setShown("btn-signout", Boolean(opts.account));
   warnIfBrowserRefreshSignedOut(opts.account);
   setShown("btn-enable-editing", signedIn && !opts.writeEnabled);
   setShown("btn-refresh", Boolean(opts.snap));
+  setShown("btn-preview-student", Boolean(opts.snap));
   setText("stamp", opts.snap ? `Refreshed ${opts.snap.fetchedAt}` : "");
   const picker = document.getElementById("program-picker") as HTMLSelectElement | null;
   if (picker) {

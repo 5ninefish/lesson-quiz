@@ -237,6 +237,19 @@ describe("search input", () => {
     expect([...select.options].some((o) => /Soil/.test(o.text))).toBe(true);
   });
 
+  it("offers the spring walkthrough and keeps demo roster preview from writing", () => {
+    opts();
+    expect(document.getElementById("btn-spring-walkthrough")).toBeTruthy();
+    expect(document.getElementById("roster-csv")).toBeTruthy();
+    const box = document.getElementById("roster-import") as HTMLTextAreaElement;
+    box.value = "newstudent, newstudent@example.edu, assigned-password";
+    const preview = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Preview import");
+    (preview as HTMLButtonElement).click();
+    expect(document.getElementById("roster-import-preview")?.textContent || "").toMatch(/Nothing is written/);
+    const save = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+  });
+
   it("shows a program-scoped reset control on Attempts", () => {
     opts({ screen: "attempts" });
     expect(document.body.textContent || "").toMatch(/Reset allowance/);
@@ -277,5 +290,14 @@ describe("search input", () => {
     expect(body).not.toMatch(/\b20\d{2}-\d{2}-\d{2}\b/);
     expect(document.getElementById("dialog-overlay")).toBeTruthy();
     void compose;
+  });
+
+  it("offers Preview as student from the signed-in instructor page", () => {
+    let called = 0;
+    opts({ onPreviewStudent: () => { called += 1; } });
+    const button = document.getElementById("btn-preview-student") as HTMLButtonElement;
+    expect(button.textContent).toBe("Preview as student");
+    button.click();
+    expect(called).toBe(1);
   });
 });

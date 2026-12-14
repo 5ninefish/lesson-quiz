@@ -6,7 +6,10 @@
 <title>Hōkūlani</title>
 <script>
 try {
-  if (sessionStorage.getItem('hokulani-dashboard-session')) {
+  var loopbackHost = location.hostname === '127.0.0.1' || location.hostname === 'localhost';
+  var walkthroughUser = loopbackHost && sessionStorage.getItem('hokulani-walkthrough-user');
+  var productionSession = !loopbackHost && sessionStorage.getItem('hokulani-dashboard-session');
+  if (walkthroughUser || productionSession) {
     document.documentElement.classList.add('resume-dash');
   }
 } catch (e) {}
@@ -343,6 +346,11 @@ try {
   #portal button, #portal select { font: inherit; color: inherit; }
   #portal button { cursor: pointer; }
   #portal button:focus-visible, #portal select:focus-visible { outline: 3px solid var(--hk-action); outline-offset: 3px; }
+  #portal .hk-outline { display: grid; gap: 12px; }
+  #portal .hk-row { background: var(--hk-panel); border: 1px solid var(--hk-line); border-radius: 12px; padding: 14px 16px; }
+  #portal .hk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  #portal .preview-banner { background: var(--hk-warnbg); color: var(--hk-ink); padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+
   #portal .hk-top { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; background: var(--hk-panel); padding: 18px 24px; border-bottom: 1px solid var(--hk-line); }
   #portal .hk-brand { letter-spacing: -.6px; font-size: 23px; font-weight: 700; line-height: 1.1; }
   #portal .hk-brand small { display: block; font-size: 11px; font-weight: 500; letter-spacing: 1.7px; color: var(--hk-muted); margin-top: 5px; }
@@ -484,6 +492,8 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
   </footer>
 </div>
 
+<script type="module" src="lessons/spring-2027/course-boot.mjs"></script>
+<script src="lessons/spring-2027/dashboard.js"></script>
 <!-- ── App logic ───────────────────────────────────────────────────────────── -->
 <script>
 // ── State ─────────────────────────────────────────────────────────────────────
@@ -532,6 +542,7 @@ function freshState() {
     programs: [],
     programNames: {},
     section: 'home',
+    staffPreview: false,
     questions: [],
     timerInterval: null,
     timeLimit: 0,
@@ -577,6 +588,94 @@ async function api(body, retries = 0) {
 }
 
 // ── Login ─────────────────────────────────────────────────────────────────────
+
+function loopbackPage() {
+  const host = location.hostname;
+  if (window.HokuSpring && window.HokuSpring.shouldPostWalkthroughLogin) {
+    return window.HokuSpring.shouldPostWalkthroughLogin(host) === true;
+  }
+  return host === '127.0.0.1' || host === 'localhost';
+}
+
+function adoptWalkthrough(username, payload) {
+  state.localWalkthrough = true;
+  state.staffPreview = false;
+  state.username = username;
+  state.password = '';
+  state.programId = payload.programId;
+  state.assignment = 'one';
+  state.programs = [payload.programId];
+  state.programNames = {};
+  state.programNames[payload.programId] = payload.programName;
+  state.lessons = payload.lessons;
+  state.tests = payload.tests;
+  state.testsLoaded = true;
+  state.section = 'course';
+  try {
+    sessionStorage.setItem('hokulani-walkthrough-user', username);
+    sessionStorage.removeItem('hokulani-dashboard-session');
+  } catch (e) {}
+  showLessons();
+}
+
+async function localWalkthroughLogin(username, password) {
+  if (!loopbackPage()) return 'skip';
+  let res;
+  try {
+    res = await fetch('/staff-private/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: username, password: password }),
+    });
+  } catch (e) {
+    return 'unavailable';
+  }
+  if (res.status === 401 || res.status === 403) return 'denied';
+  if (!res.ok) return 'unavailable';
+  let data = null;
+  try { data = await res.json(); } catch (e) { return 'unavailable'; }
+  if (!data || !data.ok || !window.HokuSpring || !window.HokuSpring.walkthroughRelease || !window.HokuSpring.applyRecordedAttempts) return 'unavailable';
+  let payload = window.HokuSpring.walkthroughRelease();
+  try {
+    const progress = await fetch('/staff-private/progress?username=' + encodeURIComponent(username));
+    if (!progress.ok) return 'unavailable';
+    const body = await progress.json();
+    payload = window.HokuSpring.applyRecordedAttempts(payload, body.attempts || []);
+  } catch (e) {
+    return 'unavailable';
+  }
+  adoptWalkthrough(username, payload);
+  return 'ok';
+}
+
+async function waitForSpring() {
+  for (let i = 0; i < 40; i++) {
+    if (window.HokuSpring && window.HokuSpring.walkthroughRelease && window.HokuSpring.applyRecordedAttempts) return true;
+    await new Promise(function (resolve) { setTimeout(resolve, 50); });
+  }
+  return false;
+}
+
+async function resumeWalkthrough(username) {
+  state.localWalkthrough = true;
+  state.username = username;
+  state.password = '';
+  state.section = 'course';
+  try {
+    const progress = await fetch('/staff-private/progress?username=' + encodeURIComponent(username));
+    const springReady = await waitForSpring();
+    if (!progress.ok || !springReady) throw new Error('unavailable');
+    const body = await progress.json();
+    const payload = window.HokuSpring.applyRecordedAttempts(window.HokuSpring.walkthroughRelease(), body.attempts || []);
+    adoptWalkthrough(username, payload);
+  } catch (e) {
+    try { sessionStorage.removeItem('hokulani-walkthrough-user'); } catch (err) {}
+    document.documentElement.classList.remove('resume-dash');
+    show('view-login');
+    setError('login-error', 'The walkthrough server is not available. Sign-in stays on this computer.');
+  }
+}
+
 async function login() {
   setError('login-error', '');
   const u = document.getElementById('username').value.trim();
@@ -593,6 +692,20 @@ async function login() {
   btn.disabled = true;
 
   try {
+    const local = await localWalkthroughLogin(u, p);
+    if (local === 'denied' || local === 'unavailable') {
+      document.documentElement.classList.remove('resume-dash');
+      show('view-login');
+      setError('login-error', local === 'denied'
+        ? 'That walkthrough password does not match the synthetic account.'
+        : 'The walkthrough server is not available. Sign-in stays on this computer.');
+      btn.textContent = 'Sign In'; btn.disabled = false;
+      return;
+    }
+    if (local === 'ok') {
+      btn.textContent = 'Sign In'; btn.disabled = false;
+      return;
+    }
     const requested = state.requestedProgram || '';
     const r = await api({ action: 'get_tries', username: u, password: p, programId: '' });
     if (r.error === 'invalid_credentials') {
@@ -666,6 +779,8 @@ function logout() {
     sessionStorage.removeItem('hokulani-dashboard-session');
     sessionStorage.removeItem('hokulani-dashboard-view');
     sessionStorage.removeItem('hokulani-lesson-session');
+    sessionStorage.removeItem('hokulani-staff-preview');
+    sessionStorage.removeItem('hokulani-walkthrough-user');
   } catch (e) {}
   state = freshState();
   document.getElementById('username').value = '';
@@ -750,55 +865,8 @@ async function loadAssignedWork(ids, openPending) {
 }
 
 async function addBuiltDomainLessons() {
-  if (state.assignment !== 'one') return;
-  let catalog = null;
-  try {
-    const res = await fetch('lessons/mentoring/catalog.json', { cache: 'no-store' });
-    if (res.ok) catalog = await res.json();
-  } catch (e) {}
-  if (!catalog || !catalog.lessons) return;
-  const have = {};
-  (state.lessons || []).forEach(function (lesson) { have[lesson.lessonId] = true; });
-  for (let i = 0; i < catalog.lessons.length; i++) {
-    const item = catalog.lessons[i];
-    if (!item.built || have[item.lessonId]) continue;
-    state.lessons.push(await localDomainLesson(item));
-    have[item.lessonId] = true;
-  }
-}
-
-async function localDomainLesson(item) {
-  let topics = [];
-  try {
-    const res = await fetch('lessons/' + item.slug + '/content.json', { cache: 'no-store' });
-    if (res.ok) {
-      const content = await res.json();
-      topics = (content.topics || []).map(function (topic) {
-        return { id: topic.id, title: topic.title, status: '', support: false };
-      });
-    }
-  } catch (e) {}
-  const unlinked = { linked: false, testId: '', phase: '', state: 'unlinked', tries: 0, maxTries: 0, submitted: false };
-  const phase = function (name) {
-    if (!item.linked || !item.assessmentId) return unlinked;
-    return { linked: true, testId: item.assessmentId, phase: name, state: 'not_assigned', tries: 0, maxTries: 0, submitted: false };
-  };
-  return {
-    lessonId: item.lessonId,
-    title: item.title,
-    version: '2026-10',
-    url: 'https://5ninefish.github.io/lesson-quiz/lessons/' + item.slug + '/',
-    status: item.linked ? 'PUBLISHED' : 'UNLINKED',
-    sort: 100,
-    availability: 'open',
-    requirePre: false,
-    programId: state.programId || '',
-    local: true,
-    pre: phase('PRE'),
-    post: phase('POST'),
-    progress: { done: 0, total: topics.length, resumeTopic: topics[0] ? topics[0].id : 'start' },
-    topics: topics,
-  };
+  // Cohort ProgramLessons is the release gate. Built files stay closed until that cohort assigns them.
+  return;
 }
 
 function showLessons() {
@@ -936,6 +1004,10 @@ function openTeachingLesson(lesson) {
     setError('lesson-select-error', 'Complete the PRE for this lesson before the activities.');
     return;
   }
+  if (state.staffPreview) {
+    location.href = window.HokuDash ? window.HokuDash.activityHref(lesson.url, true) : lesson.url;
+    return;
+  }
   try {
     sessionStorage.setItem('hokulani-lesson-session', JSON.stringify({
       username: state.username,
@@ -945,7 +1017,8 @@ function openTeachingLesson(lesson) {
       api: API_URL,
     }));
   } catch (e) {}
-  location.href = lesson.url;
+  const href = window.HokuDash ? window.HokuDash.activityHref(lesson.url, !!state.staffPreview) : lesson.url;
+  location.href = href;
 }
 
 const LESSON_BLURB = {
@@ -975,14 +1048,13 @@ function paintChrome() {
   }
   const nav = document.getElementById('student-nav');
   nav.replaceChildren();
-  const navItems = [['home', 'Home'], ['lessons', 'My Lessons']];
-  assignedSections().forEach(function (item) { navItems.push(item); });
-  navItems.push(['help', 'Help'], ['account', 'Account']);
+  const navItems = [['home', 'Home'], ['course', 'Course'], ['tests', 'Tests'], ['help', 'Help'], ['account', 'Account']];
   navItems.forEach(function (item) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = item[1];
-    if (state.section === item[0] && document.getElementById('view-lessons') && !document.getElementById('view-lessons').classList.contains('hidden')) {
+    const current = state.section === 'lessons' ? 'course' : state.section;
+    if (current === item[0] && document.getElementById('view-lessons') && !document.getElementById('view-lessons').classList.contains('hidden')) {
       button.setAttribute('aria-current', 'page');
     }
     button.onclick = function () {
@@ -1045,6 +1117,7 @@ function preGateClosed(lesson) {
 }
 
 function phaseText(card) {
+  if (card && card.state === 'no_assessment') return 'No assessment';
   if (!card || card.linked === false || card.state === 'unlinked') return 'Not connected';
   if (card.state === 'not_assigned') return 'Not assigned';
   if (phaseSatisfied(card)) return 'Submitted';
@@ -1135,8 +1208,9 @@ function appendPhase(parent, label, card) {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'hk-button hk-link';
-    button.textContent = (phaseSatisfied(card) ? 'Retake ' : 'Start ') + label;
-    button.onclick = function () { startLesson(card.testId, card.testId, phaseOf(card.phase), card.programId); };
+    button.textContent = state.staffPreview ? 'Preview does not start an attempt' : ((phaseSatisfied(card) ? 'Retake ' : 'Start ') + label);
+    if (state.staffPreview) button.disabled = true;
+    else button.onclick = function () { startLesson(card.testId, card.testId, phaseOf(card.phase), card.programId); };
     cell.appendChild(button);
   }
   parent.appendChild(cell);
@@ -1272,7 +1346,7 @@ function renderHelp(grid) {
   const title = document.createElement('h2');
   title.textContent = 'How this page works';
   const copy = document.createElement('p');
-  copy.textContent = 'Sign in with the username and password your instructor assigned. This page does not show official scores or answer keys. Home lists the lessons in your cohort, grouped by domain. Science includes Computer Science. Start and Resume open your saved place. Review opens finished work and does not start a new official attempt. PRE and POST are separate. Practice checks and Continue with support do not use those attempts. A topic continued with support is help, not the same as finishing it on your own. Not connected means that lesson has no official test yet. Digital Media, when it is assigned, opens its own lab and keeps its test on a separate card. Sign out from Account.';
+  copy.textContent = 'Sign in with the username and password your instructor assigned. This page does not show official scores or answer keys. Home lists the lessons in your cohort, grouped by domain. Science includes Computer Science. Start and Resume open your saved place. Review opens finished work and does not start a new official attempt. PRE and POST are separate. Practice checks and Continue with support do not use those attempts. A topic continued with support is help, not the same as finishing it on your own. Not connected means that lesson has no official test yet. Digital Media, when it is assigned, opens its own lab and keeps its test on a separate card. Course is one list for this cohort. Tests lists PRE and POST only when a lesson has a staff assessment, and both use that same form. A lesson without an assessment says No assessment. Sign out from Account.';
   box.append(title, copy);
   grid.appendChild(box);
 }
@@ -1312,7 +1386,7 @@ function renderLessonGrid() {
   kicker.className = 'hk-kicker';
   kicker.textContent = isCohortId(state.programId) ? programLabel(state.programId) : 'Hōkūlani';
   const h1 = document.createElement('h1');
-  const sectionTitle = { science: 'Science', mentoring: 'Mentoring', internship: 'Internship', college: 'College Transition', mindset: 'Mindset' }[section];
+  const sectionTitle = { course: 'Course', lessons: 'Course', tests: 'Tests', science: 'Science', mentoring: 'Mentoring', internship: 'Internship', college: 'College Transition', mindset: 'Mindset' }[section];
   h1.textContent = section === 'home' ? ('Aloha, ' + (state.username || 'student') + '.') : (sectionTitle || 'My lessons');
   const sub = document.createElement('p');
   sub.className = 'hk-muted';
@@ -1369,6 +1443,13 @@ function renderLessonGrid() {
       panel.append(copy, resume);
       grid.appendChild(panel);
     }
+  }
+
+  const springSection = section === 'home' || section === 'course' || section === 'lessons' || section === 'tests';
+  if (springSection && window.HokuDash && window.HokuSpring) {
+    if (section === 'tests') window.HokuDash.renderTests(grid);
+    else window.HokuDash.renderOutline(grid, section === 'home' ? 'home' : 'course');
+    return;
   }
 
   const tests = state.testsLoaded
@@ -1470,6 +1551,14 @@ function friendlyError(code) {
 
 async function startLesson(lesson, testId, phase, programId) {
   setError('lesson-select-error', '');
+  if (state.staffPreview) {
+    document.getElementById('quiz-title').textContent = 'Preview';
+    document.getElementById('quiz-loading').classList.add('hidden');
+    document.getElementById('submit-btn').classList.add('hidden');
+    setError('quiz-error', 'Instructor preview does not start an official attempt.');
+    show('view-quiz');
+    return;
+  }
   const chosen = phaseOf(phase);
   document.getElementById('quiz-title').textContent = LESSON_NAMES[lesson] || lesson;
   document.getElementById('quiz-info').classList.add('hidden');
@@ -1798,6 +1887,20 @@ document.getElementById('username').addEventListener('keydown', e => {
 });
 
 (function resumeDashboard() {
+  try {
+    if (new URLSearchParams(location.search).get('staffPreview') === '1') return;
+  } catch (e) {}
+  if (loopbackPage()) {
+    let walkUser = '';
+    try { walkUser = sessionStorage.getItem('hokulani-walkthrough-user') || ''; } catch (e) { walkUser = ''; }
+    if (walkUser) {
+      document.body.classList.remove('signed-out');
+      document.getElementById('view-login').classList.add('hidden');
+      document.getElementById('portal').classList.remove('hidden');
+      resumeWalkthrough(walkUser);
+    }
+    return;
+  }
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('hokulani-dashboard-session') || 'null'); }
   catch (e) { saved = null; }

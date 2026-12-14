@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interview Skills</title>
+<link rel="stylesheet" href="../lesson.css?v=skills1">
+<style>
+.skills { max-width: 52rem; }
+.skills .kicker { letter-spacing: .08em; text-transform: uppercase; font-size: .78rem; color: #52606d; }
+.skills .banner, .skills .error { background: #fff3dd; border-radius: 10px; padding: .7rem .9rem; }
+.skills .error { background: #fde8e8; }
+.skills .done, .skills .reveal { background: #e7f6f3; border-radius: 10px; padding: .7rem .9rem; }
+.skills .roles, .skills .answer { display: grid; gap: .7rem; }
+.skills .role { margin: 0; background: #fffdf8; border: 1px solid #e4dccb; border-radius: 12px; padding: .7rem; }
+.skills .role svg { width: 100%; height: auto; border-radius: 8px; }
+.skills figure figcaption, .skills .note { color: #52606d; }
+.skills .line { display: grid; grid-template-columns: 1fr auto auto auto auto; gap: .35rem; align-items: center; margin: .4rem 0; }
+.skills table { width: 100%; border-collapse: collapse; }
+.skills td { border-top: 1px solid #e4dccb; vertical-align: top; padding: .35rem; }
+.skills .vtt { white-space: pre-wrap; background: #f7f3ea; padding: .7rem; }
+.skills mark { background: #f8e7b8; }
+.skills .timer { display: flex; gap: .6rem; align-items: center; flex-wrap: wrap; }
+@media (max-width: 700px) {
+  .skills .line { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<p><a href="index.html">Back to the Interviews lesson</a> · <a href="../../index.html">Course</a></p>
+<script type="module">
+import { mount } from "./skills-app.mjs";
+mount(document.getElementById("app"));
+</script>
+</body>
+</html>

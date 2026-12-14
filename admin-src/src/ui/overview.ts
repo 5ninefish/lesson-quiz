@@ -3,17 +3,19 @@ import { phaseOf } from "../programs/ids";
 import { bestCompleteScores, formatScore } from "../reports/best-scores";
 import { lessonRecords, lessonWorkText, type LessonRecord } from "../reports/lesson-status";
 import { PUBLISHED_LESSONS, type PublishedLesson } from "../teaching";
+import { SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
 import type { DashboardSnapshot } from "../types";
 import { infoDialog } from "./dialogs";
 import { el } from "./dom";
 import { pageHeading } from "./help";
 
 let lessonScope = "";
+let activePacks: readonly PublishedLesson[] = PUBLISHED_LESSONS;
 
 const DONE = new Set(["met"]);
 
 function packFor(lessonId: string): PublishedLesson | undefined {
-  return PUBLISHED_LESSONS.find((pack) => pack.lessonId === lessonId);
+  return activePacks.find((pack) => pack.lessonId === lessonId);
 }
 
 function topicProgress(record: LessonRecord): { done: number; total: number } {
@@ -116,13 +118,14 @@ export function renderOverview(
   onRescope: () => void,
 ): void {
   const program = snap.programs.find((item) => item.programId === programId);
+  activePacks = programId === WALKTHROUGH_PROGRAM_ID ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
   const records = lessonRecords({
     programId,
     students: snap.programStudents,
     lessons: snap.programLessons,
     progress: snap.lessonProgress,
     results: snap.results,
-    packs: PUBLISHED_LESSONS,
+    packs: [...activePacks],
   });
   const lessonIds = [...new Set(records.map((record) => record.lessonId))];
   if (lessonScope && !lessonIds.includes(lessonScope) && lessonScope !== "__all__") lessonScope = "";

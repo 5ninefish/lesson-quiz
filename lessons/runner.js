@@ -47,6 +47,7 @@
   let readings = {};
 
   function post(body) {
+    if (/staffPreview=1/.test(location.search || "")) return Promise.resolve({ ok: true, status: "place", preview: true });
     if (!session || !session.api) return Promise.resolve({ ok: false, error: "signed_out" });
     return fetch(session.api, {
       method: "POST",
@@ -739,6 +740,11 @@
       tools.appendChild(help);
       stage.appendChild(tools);
       liveNode = readings[topic.id].cloneNode(true);
+      if (/staffPreview=1/.test(location.search || "")) {
+        liveNode.querySelectorAll('a[href="skills.html"]').forEach(function (link) {
+          link.setAttribute("href", "skills.html?staffPreview=1");
+        });
+      }
       stage.appendChild(liveNode);
       liveCheck = buildCheck(topic);
       stage.appendChild(liveCheck);

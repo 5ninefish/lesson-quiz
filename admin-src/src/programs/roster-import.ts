@@ -7,7 +7,7 @@ export type RosterImportRow = {
 export type RosterImportPreview = {
   accepted: RosterImportRow[];
   rejected: Array<{ line: number; reason: string }>;
-  duplicates: Array<{ line: number; username: string }>;
+  duplicates: Array<{ line: number; username: string; reason: "username" | "email" }>;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -16,9 +16,19 @@ function normalizeUser(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-export function parseRosterPaste(text: string, existingUsernames: string[]): RosterImportPreview {
+function normalizeEmail(raw: string): string {
+  return raw.trim().toLowerCase();
+}
+
+export function parseRosterPaste(
+  text: string,
+  existingUsernames: string[],
+  existingEmails: string[] = [],
+): RosterImportPreview {
   const existing = new Set(existingUsernames.map((u) => normalizeUser(u)));
+  const existingEmail = new Set(existingEmails.map(normalizeEmail).filter(Boolean));
   const seen = new Set<string>();
+  const seenEmail = new Set<string>();
   const accepted: RosterImportRow[] = [];
   const rejected: RosterImportPreview["rejected"] = [];
   const duplicates: RosterImportPreview["duplicates"] = [];
@@ -49,10 +59,16 @@ export function parseRosterPaste(text: string, existingUsernames: string[]): Ros
       return;
     }
     if (existing.has(username) || seen.has(username)) {
-      duplicates.push({ line: lineNo, username });
+      duplicates.push({ line: lineNo, username, reason: "username" });
+      return;
+    }
+    const emailKey = normalizeEmail(email);
+    if (emailKey && (existingEmail.has(emailKey) || seenEmail.has(emailKey))) {
+      duplicates.push({ line: lineNo, username, reason: "email" });
       return;
     }
     seen.add(username);
+    if (emailKey) seenEmail.add(emailKey);
     accepted.push({ username, email, password });
   });
   return { accepted, rejected, duplicates };

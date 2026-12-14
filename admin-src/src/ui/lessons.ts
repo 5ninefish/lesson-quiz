@@ -1,5 +1,6 @@
 import type { DashboardSnapshot } from "../types";
-import { PUBLISHED_LESSONS } from "../teaching";
+import { PUBLISHED_LESSONS, type PublishedLesson } from "../teaching";
+import { SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
 import { lessonRecords, lessonWorkText } from "../reports/lesson-status";
 import { el } from "./dom";
 import { infoDialog } from "./dialogs";
@@ -34,14 +35,19 @@ export function renderLessons(
 
   const saved = new Map(snap.programLessons.filter((row) => row.programId === programId).map((row) => [row.lessonId, row]));
   const catalog = new Map(snap.lessonCatalog.map((row) => [row.lessonId, row]));
+  const packs: PublishedLesson[] = programId === WALKTHROUGH_PROGRAM_ID ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
   const form = el("div", { id: "lesson-editor" });
-  PUBLISHED_LESSONS.forEach((pack, index) => {
+  packs.forEach((pack, index) => {
     const row = saved.get(pack.lessonId);
     const recorded = catalog.get(pack.lessonId);
     const card = el("section", { class: "program-card" });
     card.append(el("h2", {}, pack.title));
     const status = recorded ? recorded.status : "not registered";
-    const link = pack.linked ? `PRE and POST use ${pack.assessmentId}.` : "No official assessment is linked. SCI-CORAL stays the 3D printing bank.";
+    const link = pack.linked
+      ? `PRE and POST use ${pack.assessmentId}.`
+      : packs === SPRING_INSTRUCTOR_LESSONS
+        ? (pack.lessonId === "spring-technology@2027" ? "Instructor-led. No self-paced activity and no test." : "No assessment.")
+        : "No official assessment is linked. SCI-CORAL stays the 3D printing bank.";
     card.append(el("p", { class: "muted" }, `${pack.lessonId} · version ${pack.version} · catalog ${status}. ${link}`));
     const enable = el("input", { type: "checkbox", id: `lesson-on-${pack.slug}` }) as HTMLInputElement;
     enable.checked = !!row?.enabled;
@@ -71,7 +77,7 @@ export function renderLessons(
     lessons: snap.programLessons,
     progress: snap.lessonProgress,
     results: snap.results,
-    packs: PUBLISHED_LESSONS,
+    packs,
   });
   main.append(el("h2", {}, "Lesson records"));
   main.append(el("p", { class: "muted" }, "One row for each enrolled student and enabled lesson. View work opens the saved answers. Support is help, not an official test attempt."));

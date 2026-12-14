@@ -279,6 +279,17 @@ describe("roster import", () => {
     expect(built.values[0]).toEqual(["cy", "cy@example.edu", "kept-plain", "0", "1"]);
   });
 
+  it("drops a repeated email and keeps a blank email", () => {
+    const preview = parseRosterPaste(
+      "username,email,password\ncy,cy@example.edu,secret\nbea,CY@example.edu,other\nnoemail,,secret\ndee,ada@example.edu,secret\n",
+      ["ada"],
+      ["ada@example.edu"],
+    );
+    expect(preview.accepted.map((row) => row.username)).toEqual(["cy", "noemail"]);
+    expect(preview.duplicates.map((row) => row.reason)).toEqual(["email", "email"]);
+    expect(JSON.stringify(preview.duplicates)).not.toContain("secret");
+  });
+
   it("pages the roster", () => {
     const paged = pageOf(["a", "b", "c"], 2, 2);
     expect(paged).toEqual({ page: 2, pages: 2, rows: ["c"] });
