@@ -203,16 +203,33 @@ export async function saveExam(token, testId, phase, answers) {
   if (!token) return { ok: false };
   const submission = actorId() + "-" + testId + "-" + phase + "-" + Date.now();
   const rows = Object.keys(answers || {}).map(function (num) {
-    return [actorId(), testId, phase, String(num), String(answers[num] || ""), "", submission];
+    return [actorId(), testId, phase, String(num), String(answers[num] || "")];
   });
   if (!rows.length) return { ok: false };
-  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("StaffInbox!A:G") + ":append?valueInputOption=RAW";
+  // Columns A–E only. Column F is the sheet formula that scores against ExamKeys.
+  // Writing F from the browser would erase that formula and would pull the key onto the page.
+  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("StaffInbox!A:E") + ":append?valueInputOption=RAW";
   const res = await fetch(url, {
     method: "POST",
     headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
     body: JSON.stringify({ values: rows }),
   });
   if (!res.ok) return { ok: false };
+  const body = await res.json();
+  const range = (body.updates && body.updates.updatedRange) || "";
+  const match = String(range).match(/!A(\d+):E(\d+)/);
+  if (!match) return { ok: false };
+  const start = Number(match[1]);
+  const end = Number(match[2]);
+  const marks = [];
+  for (let row = start; row <= end; row++) marks.push([submission]);
+  const write = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("StaffInbox!G" + start + ":G" + end) + "?valueInputOption=RAW";
+  const tagged = await fetch(write, {
+    method: "PUT",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ values: marks }),
+  });
+  if (!tagged.ok) return { ok: false };
   const marked = await savePractice(token, "exam", "exam|" + testId + "|" + phase, "submitted", submission);
   return { ok: marked.ok, submission: submission };
 }
