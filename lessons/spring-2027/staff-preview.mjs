@@ -1,6 +1,10 @@
+import { staffShells, lessonAvailability } from "./course.mjs";
+
 /** Instructor exam preview. The query string never authorizes this read. */
 
 export const TOKEN_KEY = "hokulani-staff-preview-token";
+export const ACTOR_KEY = "hokulani-staff-actor";
+const PROGRAM_ID = "tier-2-spring-2027";
 const SHEET_ID = "1wFjzB6PgjhZjHWBcgLLVOa1TtBvaEDqoV8PGFYoX3EI";
 const RANGE = "ExamPreview!A:G";
 
@@ -51,6 +55,141 @@ export async function fetchExam(token, testId) {
   if (!res.ok) return { ok: false, error: "not_allowed", questions: [] };
   const data = await res.json();
   return { ok: true, questions: questionsFromValues(data.values || [], testId) };
+}
+
+export function actorId() {
+  try {
+    let id = sessionStorage.getItem(ACTOR_KEY) || "";
+    if (!id) {
+      id = "staff-" + Math.random().toString(36).slice(2, 10);
+      sessionStorage.setItem(ACTOR_KEY, id);
+    }
+    return id;
+  } catch (e) {
+    return "staff";
+  }
+}
+
+async function sheetValues(token, range) {
+  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent(range);
+  const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  if (res.status === 400) return [];
+  if (!res.ok) throw new Error(String(res.status));
+  const data = await res.json();
+  return data.values || [];
+}
+
+function phaseCard(testId, phase, submitted) {
+  if (!testId) return { linked: false, testId: "", phase: phase, state: "no_assessment", tries: 0, maxTries: 0, submitted: false };
+  return {
+    linked: true,
+    testId: testId,
+    phase: phase,
+    state: submitted ? "done" : "open",
+    tries: submitted ? 1 : 0,
+    maxTries: 2,
+    submitted: submitted,
+    programId: PROGRAM_ID,
+  };
+}
+
+export async function loadContract(token) {
+  if (!token) return { ok: false, error: "sign_in" };
+  let lessonsRows;
+  let testRows;
+  let practiceRows;
+  try {
+    lessonsRows = await sheetValues(token, "ProgramLessons!A:J");
+    testRows = await sheetValues(token, "ProgramTests!A:L");
+    practiceRows = await sheetValues(token, "StaffPractice!A:G");
+  } catch (e) {
+    return { ok: false, error: "not_allowed" };
+  }
+  const actor = actorId();
+  const practice = {};
+  practiceRows.slice(1).forEach(function (row) {
+    if (row[0] !== actor || row[1] !== PROGRAM_ID) return;
+    practice[row[2] + "|" + row[3]] = row[4] || "";
+  });
+  const lessonMeta = {};
+  lessonsRows.slice(1).forEach(function (row) {
+    if (String(row[0] || "").trim() !== PROGRAM_ID) return;
+    if (String(row[2] || "").toUpperCase() === "FALSE") return;
+    lessonMeta[row[1]] = { openAt: row[5] || "", closeAt: row[6] || "", requirePre: String(row[9] || "").toUpperCase() === "TRUE" };
+  });
+  const now = new Date();
+  const lessons = staffShells().filter(function (item) { return item.lessonId; }).map(function (item) {
+    const meta = lessonMeta[item.lessonId] || {};
+    const topics = [];
+    let done = 0;
+    for (let n = 0; n < item.topicCount; n++) {
+      const id = "topic-" + (n + 1);
+      const status = practice["topic|" + item.lessonId + "|" + id] || "";
+      if (status === "met") done += 1;
+      topics.push({ id: id, title: "Topic " + (n + 1), status: status });
+    }
+    const preDone = practice["exam|" + item.assessmentId + "|PRE"] === "submitted";
+    const postDone = practice["exam|" + item.assessmentId + "|POST"] === "submitted";
+    return {
+      lessonId: item.lessonId,
+      title: item.title,
+      url: item.url,
+      availability: item.delivery === "instructor-led" ? "instructor-led" : lessonAvailability(meta.openAt, meta.closeAt, now),
+      requirePre: !!meta.requirePre,
+      pre: phaseCard(item.assessmentId, "PRE", preDone),
+      post: phaseCard(item.assessmentId, "POST", postDone),
+      progress: { done: done, total: item.topicCount },
+      topics: topics,
+      programId: PROGRAM_ID,
+    };
+  });
+  const tests = [];
+  staffShells().forEach(function (item) {
+    if (!item.assessmentId) return;
+    ["PRE", "POST"].forEach(function (phase) {
+      const submitted = practice["exam|" + item.assessmentId + "|" + phase] === "submitted";
+      tests.push({
+        testId: item.assessmentId,
+        lesson: item.assessmentId,
+        phase: phase,
+        title: item.title,
+        state: submitted ? "done" : "open",
+        tries: submitted ? 1 : 0,
+        maxTries: 2,
+        submitted: submitted,
+        programId: PROGRAM_ID,
+        openAt: "",
+        closeAt: "",
+      });
+    });
+  });
+  return { ok: true, programId: PROGRAM_ID, programName: "Tier 2 Spring 2027", lessons: lessons, tests: tests };
+}
+
+export async function savePractice(token, kind, key, status, payload) {
+  if (!token) return { ok: false };
+  const row = [actorId(), PROGRAM_ID, kind, key, status, payload || "", new Date().toISOString()];
+  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("StaffPractice!A:G") + ":append?valueInputOption=RAW";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ values: [row] }),
+  });
+  if (res.status === 400) {
+    const created = await fetch("https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + ":batchUpdate", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: "StaffPractice" } } }] }),
+    });
+    if (!created.ok && created.status !== 400) return { ok: false };
+    const again = await fetch(url, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify({ values: [["Actor", "ProgramId", "Kind", "Key", "Status", "Payload", "UpdatedAt"], row] }),
+    });
+    return { ok: again.ok };
+  }
+  return { ok: res.ok };
 }
 
 export function renderExam(parent, phase, title, questions) {

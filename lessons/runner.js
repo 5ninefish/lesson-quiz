@@ -58,6 +58,15 @@
   let readings = {};
 
   function post(body) {
+    if (session && session.staff) {
+      return import("./spring-2027/staff-preview.mjs").then(function (mod) {
+        const status = body.mode === "support" ? "support" : body.mode === "attempt" ? "met" : "place";
+        const key = "topic|" + lessonId + "|" + (body.topicId || "");
+        return mod.savePractice(mod.readToken(), "topic", key, status, "").then(function (saved) {
+          return saved.ok ? { ok: true, status: status } : { ok: false, error: "not_allowed" };
+        });
+      });
+    }
     if (/staffPreview=1/.test(location.search || "")) return Promise.resolve({ ok: true, status: "place", preview: true });
     if (!session || !session.api) return Promise.resolve({ ok: false, error: "signed_out" });
     return fetch(session.api, {

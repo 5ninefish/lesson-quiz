@@ -27,7 +27,7 @@
       const i = href.indexOf("/lessons/");
       if (i >= 0) href = href.slice(i + 1);
     }
-    if (preview && href) href += (href.indexOf("?") >= 0 ? "&" : "?") + "staffPreview=1";
+    if (preview && demo && href) href += (href.indexOf("?") >= 0 ? "&" : "?") + "staffPreview=1";
     return href;
   }
 
@@ -199,14 +199,10 @@
       meta.textContent = demoPhaseWord(row.card) + (row.phase === "POST" ? ". Same form as PRE." : ".");
       const actions = document.createElement("div");
       actions.className = "hk-actions";
-      const staffExam = !!state.staffPreview && !state.localWalkthrough;
+      const staffExam = !!(state.staffPractice || state.staffPreview) && !state.localWalkthrough;
       const localCopy = !!state.localWalkthrough;
       const can = staffExam || localCopy || (window.phaseActionable && phaseActionable(row.card));
-      actions.appendChild(button(staffExam ? "Preview " + row.phase : localCopy ? "Open staff copy" : "Start " + row.phase, function () {
-        if (staffExam) {
-          showStaffExam(row);
-          return;
-        }
+      actions.appendChild(button(localCopy ? "Open staff copy" : "Start " + row.phase, function () {
         if (localCopy) {
           afterDemoKnown(function () {
             location.href = "lessons/spring-2027/staff-test.html?lesson=" + encodeURIComponent(row.number) + "&phase=" + encodeURIComponent(row.phase);
@@ -247,12 +243,15 @@
       portal.insertBefore(banner, portal.firstChild);
     }
     banner.replaceChildren();
-    banner.appendChild(document.createTextNode("Instructor preview for " + (payload.programName || payload.programId) + ". This uses the cohort release state. Nothing is saved and official attempts do not start."));
+    banner.appendChild(document.createTextNode("Staff practice for " + (payload.programName || payload.programId) + ". Lesson progress and test submissions stay on this staff session. Student accounts are not changed."));
     const leave = document.createElement("button");
     leave.type = "button";
     leave.textContent = "Leave preview";
     leave.onclick = function () {
-      try { sessionStorage.removeItem("hokulani-staff-preview"); } catch (e) {}
+      try {
+        sessionStorage.removeItem("hokulani-staff-preview");
+        sessionStorage.removeItem("hokulani-staff-preview-token");
+      } catch (e) {}
       location.href = location.pathname;
     };
     banner.appendChild(leave);
@@ -290,29 +289,27 @@
   }
 
   function startStaffPreviewIfNeeded() {
-    let params;
-    try { params = new URLSearchParams(location.search); } catch (e) { return; }
-    if (params.get("staffPreview") !== "1" || !spring()) return;
-    const payload = spring().readPreviewPayload(sessionStorage.getItem("hokulani-staff-preview") || "");
-    if (!payload) {
-      show("view-login");
-      setError("login-error", "Preview data is missing. Use Preview as student on the instructor page again.");
-      return;
-    }
-    state.staffPreview = true;
-    state.username = "Preview";
-    state.password = "";
-    state.programId = payload.programId;
-    state.assignment = "one";
-    state.programs = [payload.programId];
-    state.programNames = {};
-    state.programNames[payload.programId] = payload.programName;
-    state.lessons = payload.lessons;
-    state.tests = payload.tests;
-    state.testsLoaded = true;
-    state.section = "course";
-    showLessons();
-    showPreviewBanner(payload);
+    const preview = window.HokuStaffPreview;
+    if (!preview || !preview.readToken || !preview.readToken()) return;
+    preview.loadContract(preview.readToken()).then(function (contract) {
+      if (!contract.ok) return;
+      state.staffPractice = true;
+      state.staffPreview = true;
+      state.localWalkthrough = false;
+      state.username = "Staff practice";
+      state.password = "";
+      state.programId = contract.programId;
+      state.assignment = "one";
+      state.programs = [contract.programId];
+      state.programNames = {};
+      state.programNames[contract.programId] = contract.programName;
+      state.lessons = contract.lessons;
+      state.tests = contract.tests;
+      state.testsLoaded = true;
+      state.section = "course";
+      showLessons();
+      showPreviewBanner({ programName: contract.programName });
+    });
   }
 
   window.HokuDash = {

@@ -166,7 +166,7 @@ describe("spring course outline", () => {
 });
 
 describe("spring staff walkthrough", () => {
-  it("loads sixteen open lessons and ten identical pre and post forms with no items", async () => {
+  it("keeps exam items out of the public pages and sends staff practice through the student app", async () => {
     const payload = walkthroughRelease("2027-01-16T10:00:00.000Z");
     expect(payload.programId).toBe(WALKTHROUGH_PROGRAM_ID);
     expect(payload.lessons).toHaveLength(16);
@@ -234,6 +234,8 @@ describe("spring staff walkthrough", () => {
     expect(dash).toContain("lessonHrefForOrigin");
     expect(dash).toContain("hokulani-walkthrough-origin");
     expect(dash).toContain("staff-test.html");
+    expect(dash).toContain("state.staffPractice");
+    expect(dash).not.toContain("state.staffPreview || state.localWalkthrough");
     expect(dash).toContain("Instructor-led");
     expect(dash).toContain("Upcoming");
     expect(dash).toContain("Not in this release");

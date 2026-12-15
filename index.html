@@ -1180,8 +1180,15 @@ function openTeachingLesson(lesson) {
     setError('lesson-select-error', 'Complete the PRE for this lesson before the activities.');
     return;
   }
-  if (state.staffPreview) {
-    location.href = window.HokuDash ? window.HokuDash.activityHref(lesson.url, true) : lesson.url;
+  if (state.staffPractice || state.staffPreview) {
+    try {
+      sessionStorage.setItem('hokulani-lesson-session', JSON.stringify({
+        staff: true,
+        programId: state.programId,
+        lessonId: lesson.lessonId,
+      }));
+    } catch (e) {}
+    location.href = lesson.url;
     return;
   }
   try {
@@ -1714,12 +1721,8 @@ function friendlyError(code) {
 
 async function startLesson(lesson, testId, phase, programId) {
   setError('lesson-select-error', '');
-  if (state.staffPreview) {
-    document.getElementById('quiz-title').textContent = 'Preview';
-    document.getElementById('quiz-loading').classList.add('hidden');
-    document.getElementById('submit-btn').classList.add('hidden');
-    setError('quiz-error', 'Instructor preview does not start an official attempt.');
-    show('view-quiz');
+  if (state.staffPractice) {
+    await startStaffQuiz(lesson, testId, phase, programId);
     return;
   }
   const chosen = phaseOf(phase);
@@ -1921,6 +1924,39 @@ function renderQuestions(questions) {
 }
 
 // ── Submit quiz ────────────────────────────────────────────────────────────────
+async function startStaffQuiz(lesson, testId, phase, programId) {
+  const chosen = phaseOf(phase);
+  document.getElementById('quiz-title').textContent = (LESSON_NAMES[lesson] || lesson) + (chosen === 'SINGLE' ? '' : ' (' + chosen + ')');
+  document.getElementById('quiz-info').classList.add('hidden');
+  document.getElementById('quiz-error').classList.add('hidden');
+  document.getElementById('quiz-questions').innerHTML = '';
+  document.getElementById('quiz-loading').classList.remove('hidden');
+  document.getElementById('submit-btn').classList.add('hidden');
+  show('view-quiz');
+  const preview = window.HokuStaffPreview;
+  const token = preview && preview.readToken();
+  const result = token ? await preview.fetchExam(token, testId || lesson) : { ok: false };
+  document.getElementById('quiz-loading').classList.add('hidden');
+  if (!result.ok || !result.questions.length) {
+    setError('quiz-error', token ? 'No questions were returned for this assessment.' : 'The instructor sign-in is missing. A staffPreview link on its own does not open the exam.');
+    return;
+  }
+  state.currentLesson = lesson;
+  state.currentTestId = testId || lesson;
+  state.currentPhase = chosen;
+  state.workProgramId = programId || state.programId || '';
+  state.questions = result.questions.map(function (question, index) {
+    return { num: index + 1, question: question.prompt, options: question.options };
+  });
+  document.getElementById('quiz-info').textContent = chosen + ' · staff practice. Answer the questions, then submit. This is not saved on a student account.';
+  document.getElementById('quiz-info').classList.remove('hidden');
+  renderQuestions(state.questions);
+  document.getElementById('submit-btn').classList.remove('hidden');
+  document.getElementById('submit-btn').disabled = false;
+  document.getElementById('submit-btn').textContent = 'Submit Answers';
+  document.getElementById('quiz-timer').classList.add('hidden');
+}
+
 async function submitQuiz(force = false) {
   setError('quiz-error', '');
   stopTimer();
@@ -1945,6 +1981,24 @@ async function submitQuiz(force = false) {
   document.getElementById('quiz-loading').classList.remove('hidden');
 
   try {
+    if (state.staffPractice && window.HokuStaffPreview) {
+      const saved = await window.HokuStaffPreview.savePractice(
+        window.HokuStaffPreview.readToken(),
+        "exam",
+        "exam|" + (state.currentTestId || state.currentLesson) + "|" + phaseOf(state.currentPhase),
+        "submitted",
+        ""
+      );
+      document.getElementById('quiz-loading').classList.add('hidden');
+      if (!saved.ok) {
+        setError('quiz-error', 'Staff practice was not saved.');
+        btn.textContent = 'Submit Answers';
+        btn.disabled = false;
+        return;
+      }
+      showSubmitted({ ok: true, attempt: 1, complete: !missing, status: 'submitted' });
+      return;
+    }
     const r = await api({
       action:   'submit',
       username: state.username,

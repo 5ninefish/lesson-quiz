@@ -903,18 +903,15 @@ function openStudentSite(): void {
     paint();
     return;
   }
-  const program = snap.programs.find((item) => item.programId === selectedProgramId);
-  const payload = buildStaffPreview({
-    programId: selectedProgramId,
-    programName: program?.programName || selectedProgramId,
-    programLessons: snap.programLessons,
-    programTests: snap.programTests,
-    now: new Date().toISOString(),
-  });
-  sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(payload));
-  writeToken(getAccessToken() || "");
+  const token = getAccessToken();
+  if (!token) {
+    banner = { kind: "warn", text: "Sign in before opening the student page. The preview link alone does not grant access." };
+    paint();
+    return;
+  }
+  writeToken(token);
+  try { sessionStorage.removeItem(PREVIEW_STORAGE_KEY); } catch { /* older snapshot is not the student contract */ }
   const url = new URL("../index.html", window.location.href);
-  url.searchParams.set("staffPreview", "1");
   window.open(url.toString(), "hokulani-student-preview");
 }
 

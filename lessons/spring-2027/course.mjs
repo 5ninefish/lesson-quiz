@@ -28,6 +28,22 @@ export const SPRING_OUTLINE = [
   { number: "17", title: "Early College and Dual Enrollment Program", delivery: "digital", lessonId: "spring-early-college@2027", assessmentId: "COL-EARLY" },
 ];
 
+export function staffShells() {
+  return SPRING_OUTLINE.map(function (item) {
+    const known = KNOWN_ACTIVITIES[item.lessonId] || {};
+    return {
+      number: item.number,
+      title: item.title,
+      delivery: item.delivery,
+      lessonId: item.lessonId,
+      assessmentId: item.assessmentId || "",
+      skills: !!item.skills,
+      url: known.url || "",
+      topicCount: known.topics || 0,
+    };
+  });
+}
+
 const KNOWN_ACTIVITIES = {
   "sci-cs@2026-10": { title: "Computer Science", url: "https://5ninefish.github.io/lesson-quiz/lessons/sci-cs/", topics: 8, assessmentId: "SCI-CS" },
   "sci-health@2026-10": { title: "Health", url: "https://5ninefish.github.io/lesson-quiz/lessons/sci-health/", topics: 8, assessmentId: "SCI-HEALTH" },
