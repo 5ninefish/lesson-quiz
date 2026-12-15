@@ -107,9 +107,14 @@ export async function loadContract(token) {
   }
   const actor = actorId();
   const practice = {};
+  const practiceTopics = [];
   practiceRows.slice(1).forEach(function (row) {
     if (row[0] !== actor || row[1] !== PROGRAM_ID) return;
     practice[row[2] + "|" + row[3]] = row[4] || "";
+    if (row[2] === "topic") {
+      const parts = String(row[3] || "").split("|");
+      practiceTopics.push({ lessonId: parts[1] || "", topicId: parts[2] || "", status: row[4] || "" });
+    }
   });
   const lessonMeta = {};
   lessonsRows.slice(1).forEach(function (row) {
@@ -163,7 +168,46 @@ export async function loadContract(token) {
       });
     });
   });
-  return { ok: true, programId: PROGRAM_ID, programName: "Tier 2 Spring 2027", lessons: lessons, tests: tests };
+  return { ok: true, programId: PROGRAM_ID, programName: "Tier 2 Spring 2027", lessons: lessons, tests: tests, practiceTopics: practiceTopics };
+}
+
+export async function lessonState(token, lessonId, topicIds) {
+  const contract = await loadContract(token);
+  if (!contract.ok) return { ok: false };
+  const saved = {};
+  (contract.practiceTopics || []).forEach(function (row) {
+    if (row.lessonId === lessonId) saved[row.topicId] = row.status;
+  });
+  const topics = (topicIds || []).map(function (id) {
+    return { id: id, status: saved[id] || "" };
+  });
+  const done = topics.filter(function (topic) { return topic.status === "met"; }).length;
+  return {
+    ok: true,
+    lessons: [{
+      lessonId: lessonId,
+      topics: topics,
+      progress: { done: done, total: topics.length, resumeTopic: topics[0] ? topics[0].id : "" },
+    }],
+  };
+}
+
+export async function saveExam(token, testId, phase, answers) {
+  if (!token) return { ok: false };
+  const submission = actorId() + "-" + testId + "-" + phase + "-" + Date.now();
+  const rows = Object.keys(answers || {}).map(function (num) {
+    return [actorId(), testId, phase, String(num), String(answers[num] || ""), "", submission];
+  });
+  if (!rows.length) return { ok: false };
+  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("StaffInbox!A:G") + ":append?valueInputOption=RAW";
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+    body: JSON.stringify({ values: rows }),
+  });
+  if (!res.ok) return { ok: false };
+  const marked = await savePractice(token, "exam", "exam|" + testId + "|" + phase, "submitted", submission);
+  return { ok: marked.ok, submission: submission };
 }
 
 export async function savePractice(token, kind, key, status, payload) {

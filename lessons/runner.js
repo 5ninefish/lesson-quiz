@@ -63,7 +63,12 @@
         const status = body.mode === "support" ? "support" : body.mode === "attempt" ? "met" : "place";
         const key = "topic|" + lessonId + "|" + (body.topicId || "");
         return mod.savePractice(mod.readToken(), "topic", key, status, "").then(function (saved) {
-          return saved.ok ? { ok: true, status: status } : { ok: false, error: "not_allowed" };
+          if (!saved.ok) return { ok: false, error: "not_allowed" };
+          const ids = (content && content.topics || []).map(function (topic) { return topic.id; });
+          if (!body.topicId) ids.push("start");
+          return mod.lessonState(mod.readToken(), lessonId, ids).then(function (state) {
+            return { ok: true, status: status, lesson: state.lessons && state.lessons[0] };
+          });
         });
       });
     }
@@ -1258,6 +1263,11 @@
     if (!opening) throw new Error("topics");
     paintNav(opening.id);
     showTopic(opening);
+    if (session && session.staff) {
+      return import("./spring-2027/staff-preview.mjs").then(function (mod) {
+        return mod.lessonState(mod.readToken(), lessonId, (content.topics || []).map(function (topic) { return topic.id; }));
+      });
+    }
     if (!session || !session.api) return null;
     return post({ action: "lesson_state" });
   }).then(function (body) {

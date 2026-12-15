@@ -1982,12 +1982,11 @@ async function submitQuiz(force = false) {
 
   try {
     if (state.staffPractice && window.HokuStaffPreview) {
-      const saved = await window.HokuStaffPreview.savePractice(
+      const saved = await window.HokuStaffPreview.saveExam(
         window.HokuStaffPreview.readToken(),
-        "exam",
-        "exam|" + (state.currentTestId || state.currentLesson) + "|" + phaseOf(state.currentPhase),
-        "submitted",
-        ""
+        state.currentTestId || state.currentLesson,
+        phaseOf(state.currentPhase),
+        answers
       );
       document.getElementById('quiz-loading').classList.add('hidden');
       if (!saved.ok) {
