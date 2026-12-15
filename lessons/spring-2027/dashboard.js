@@ -125,15 +125,24 @@
       else assess.textContent = "PRE: " + demoPhaseWord(row.pre) + ". POST: " + demoPhaseWord(row.post) + ". Same staff form for both. The form and key are not on this page.";
       const actions = document.createElement("div");
       actions.className = "hk-actions";
-      const open = api.activityCanOpen(row) && row.lesson && row.lesson.url && !(row.lesson && window.preGateClosed && preGateClosed(row.lesson));
-      if (row.availability === "open" && row.lesson) {
+      const staff = !!state.staffPreview && !state.localWalkthrough;
+      const lessonUrl = row.lesson && row.lesson.url;
+      if (staff && row.delivery === "instructor-led") {
+        meta.textContent = "Instructor-led. No digital lesson and no assessment.";
+      } else if (staff && !lessonUrl) {
+        meta.textContent = "No published digital lesson.";
+      }
+      const open = staff
+        ? !!lessonUrl
+        : api.activityCanOpen(row) && lessonUrl && !(row.lesson && window.preGateClosed && preGateClosed(row.lesson));
+      if ((staff && lessonUrl) || (row.availability === "open" && row.lesson)) {
         actions.appendChild(button(row.skills ? "Open existing activity" : "Open activity", function () {
           afterDemoKnown(function () { openTeachingLesson(row.lesson); });
         }, !open));
       }
-      if (row.skills && row.availability === "open" && row.lesson) {
+      if (row.skills && ((staff && lessonUrl) || (row.availability === "open" && row.lesson))) {
         actions.appendChild(button("Interview Skills (45–60 min)", function () {
-          if (preGateClosed(row.lesson)) {
+          if (!staff && preGateClosed(row.lesson)) {
             setError("lesson-select-error", "Complete the PRE for this lesson before the activities.");
             return;
           }
@@ -190,9 +199,14 @@
       meta.textContent = demoPhaseWord(row.card) + (row.phase === "POST" ? ". Same form as PRE." : ".");
       const actions = document.createElement("div");
       actions.className = "hk-actions";
-      const localCopy = !!(state.staffPreview || state.localWalkthrough);
-      const can = localCopy || (window.phaseActionable && phaseActionable(row.card));
-      actions.appendChild(button(localCopy ? "Open staff copy" : "Start " + row.phase, function () {
+      const staffExam = !!state.staffPreview && !state.localWalkthrough;
+      const localCopy = !!state.localWalkthrough;
+      const can = staffExam || localCopy || (window.phaseActionable && phaseActionable(row.card));
+      actions.appendChild(button(staffExam ? "Preview " + row.phase : localCopy ? "Open staff copy" : "Start " + row.phase, function () {
+        if (staffExam) {
+          showStaffExam(row);
+          return;
+        }
         if (localCopy) {
           afterDemoKnown(function () {
             location.href = "lessons/spring-2027/staff-test.html?lesson=" + encodeURIComponent(row.number) + "&phase=" + encodeURIComponent(row.phase);
@@ -242,6 +256,37 @@
       location.href = location.pathname;
     };
     banner.appendChild(leave);
+  }
+
+  function showStaffExam(row) {
+    const grid = document.getElementById("lesson-grid");
+    if (!grid || !window.HokuStaffPreview) return;
+    const token = window.HokuStaffPreview.readToken();
+    grid.replaceChildren();
+    const back = button("Back", function () {
+      state.section = "tests";
+      showLessons();
+    });
+    grid.appendChild(back);
+    if (!token) {
+      const refusal = document.createElement("p");
+      refusal.textContent = "The instructor sign-in is missing. A staffPreview link on its own does not open the exam.";
+      grid.appendChild(refusal);
+      return;
+    }
+    const hold = document.createElement("p");
+    hold.textContent = "Loading " + row.phase + ".";
+    grid.appendChild(hold);
+    window.HokuStaffPreview.fetchExam(token, row.assessmentId).then(function (result) {
+      hold.remove();
+      if (!result.ok) {
+        const refusal = document.createElement("p");
+        refusal.textContent = "The instructor sign-in could not read this exam.";
+        grid.appendChild(refusal);
+        return;
+      }
+      window.HokuStaffPreview.renderExam(grid, row.phase, row.title, result.questions);
+    });
   }
 
   function startStaffPreviewIfNeeded() {

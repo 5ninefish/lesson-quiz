@@ -16,6 +16,8 @@ import { seedHokulaniPlan } from "./programs/seed";
 import { activePickerPrograms, minutesToSeconds, phaseOf } from "./programs/ids";
 import { postInstructorCommand, type CommandResponse } from "./google/backend-client";
 import { executeBatchWrite, readRange } from "./google/batch-write";
+import { getAccessToken } from "./auth/google-token";
+import { writeToken } from "../../lessons/spring-2027/staff-preview.mjs";
 import type { ReleaseWindowRequest } from "./ui/releases";
 import { PUBLISHED_LESSONS } from "./teaching";
 import type { LessonDraft } from "./ui/lessons";
@@ -910,6 +912,7 @@ function openStudentSite(): void {
     now: new Date().toISOString(),
   });
   sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(payload));
+  writeToken(getAccessToken() || "");
   const url = new URL("../index.html", window.location.href);
   url.searchParams.set("staffPreview", "1");
   window.open(url.toString(), "hokulani-student-preview");

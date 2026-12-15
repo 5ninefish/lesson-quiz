@@ -1176,7 +1176,7 @@ function coveredByLesson(test) {
 }
 
 function openTeachingLesson(lesson) {
-  if (preGateClosed(lesson)) {
+  if (!state.staffPreview && preGateClosed(lesson)) {
     setError('lesson-select-error', 'Complete the PRE for this lesson before the activities.');
     return;
   }

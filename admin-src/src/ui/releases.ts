@@ -1,3 +1,5 @@
+import { fetchExam, renderExam } from "../../../lessons/spring-2027/staff-preview.mjs";
+import { getAccessToken } from "../auth/google-token";
 import { formatHstLabel, hstInputToIso, isoToHstInput } from "../programs/hst";
 import { phaseOf, secondsToMinutes } from "../programs/ids";
 import { releaseMutation } from "../releases/mutations";
@@ -117,7 +119,7 @@ function testCard(
     btn?.click();
   };
   const preview = el("button", { type: "button", id: `preview-${phase.toLowerCase()}-${t.rowNumber}` }, `Preview ${phase === "SINGLE" ? "test" : phase}`);
-  preview.onclick = () => showExamPreview(t, snap);
+  preview.onclick = () => showExamPreview(t);
   actions.append(missing, preview);
   card.append(actions);
   card.append(windowForm(t, snap, canWrite, onWindow));
@@ -344,25 +346,27 @@ function windowForm(
   return box;
 }
 
-function showExamPreview(test: ProgramTestView, snap: DashboardSnapshot): void {
+function showExamPreview(test: ProgramTestView): void {
   const phase = phaseOf(test.phase);
-  const questions = snap.questions.filter((row) => row.testId === test.testId);
   const overlay = el("div", { class: "dialog-overlay", id: "dialog-overlay" });
   const box = el("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": `Preview ${phase}` });
-  box.append(el("h2", {}, `${test.title} · ${phase}`));
-  box.append(el("p", { class: "muted" }, "Staff preview. Choices only. The answer key stays off this page. This does not start a student attempt."));
-  if (!questions.length) {
-    box.append(el("p", {}, "This assessment has no items in the question bank yet."));
+  const back = el("button", { type: "button" }, "Back");
+  back.onclick = () => overlay.remove();
+  box.append(back);
+  const token = getAccessToken();
+  if (!token) {
+    box.append(el("p", {}, "Sign in on this dashboard to preview the exam. A link alone does not open it."));
+  } else {
+    box.append(el("p", {}, "Loading."));
+    void fetchExam(token, test.testId).then((result) => {
+      box.querySelector("p")?.remove();
+      if (!result.ok) {
+        box.append(el("p", {}, "The instructor sign-in could not read this exam."));
+        return;
+      }
+      renderExam(box, phase, test.title, result.questions);
+    });
   }
-  questions.forEach((question, index) => {
-    const block = el("fieldset");
-    block.append(el("legend", {}, `${index + 1}. ${question.prompt}`));
-    question.options.forEach((option) => block.append(el("p", {}, option)));
-    box.append(block);
-  });
-  const close = el("button", { type: "button" }, "Close");
-  close.onclick = () => overlay.remove();
-  box.append(close);
   overlay.append(box);
   overlay.addEventListener("click", (event) => {
     if (event.target === overlay) overlay.remove();
