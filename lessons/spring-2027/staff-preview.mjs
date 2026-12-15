@@ -118,7 +118,7 @@ export async function loadContract(token) {
       const previous = practiceTopics.filter(function (item) {
         return item.lessonId === (parts[1] || "") && item.topicId === (parts[2] || "");
       })[0];
-      if (previous && (rank[previous.status] || 0) >= (rank[status] || 0)) continue;
+      if (previous && (rank[previous.status] || 0) >= (rank[status] || 0)) return;
       if (previous) previous.status = status;
       else practiceTopics.push({ lessonId: parts[1] || "", topicId: parts[2] || "", status: status });
     }
