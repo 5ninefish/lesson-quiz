@@ -357,6 +357,10 @@ function getProgramTestRow_(ss, programId, testId, phase) {
       manual: String(data[i][4] || '').trim().toUpperCase() || 'UNSET',
       openAt: parseSheetDate_(data[i][5]),
       closeAt: parseSheetDate_(data[i][6]),
+      openAtRaw: String(data[i][5] || ''),
+      closeAtRaw: String(data[i][6] || ''),
+      dueAt: parseSheetDate_(dueRaw_(data[0], data[i])),
+      dueAtRaw: dueRaw_(data[0], data[i]),
       maxTries: Number(data[i][7]),
       timeLimitSec: Number(data[i][8]) >= 0 ? Number(data[i][8]) : QUIZ_TIME_SECONDS,
     };
@@ -374,17 +378,336 @@ function releaseFromProgramTest_(row, testId) {
     title: '',
     openAt: row.openAt,
     closeAt: row.closeAt,
+    dueAt: row.dueAt || null,
+    openAtRaw: row.openAtRaw || '',
+    closeAtRaw: row.closeAtRaw || '',
+    dueAtRaw: row.dueAtRaw || '',
+    windowSource: 'cohort',
     manual: row.manual,
     maxTries: row.maxTries,
     timeLimitSec: row.timeLimitSec,
   };
 }
 
-function getReleaseForContext_(ss, testId, programId, phase) {
+function dueRaw_(headers, row) {
+  const idx = headerIndex_(headers || [], 'DueAt');
+  if (idx < 0) return '';
+  return String((row && row[idx]) || '');
+}
+
+function membershipSection_(ss, programId, username) {
+  const sheet = ss.getSheetByName('ProgramStudents');
+  if (!sheet || !username) return '';
+  const data = sheet.getDataRange().getValues();
+  const sectionCol = headerIndex_(data[0] || [], 'SectionId');
+  if (sectionCol < 0) return '';
+  const want = normalizeUsername_(username);
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeProgramId_(data[i][0]) !== programId) continue;
+    if (normalizeUsername_(data[i][1]) !== want) continue;
+    const active = String(data[i][2] || '').toUpperCase();
+    if (active === 'FALSE' || active === '0' || active === 'NO') return '';
+    return String(data[i][sectionCol] || '').trim().toLowerCase();
+  }
+  return '';
+}
+
+function activeMemberRow_(ss, programId, username) {
+  const sheet = ss.getSheetByName('ProgramStudents');
+  if (!sheet) return 0;
+  const data = sheet.getDataRange().getValues();
+  const want = normalizeUsername_(username);
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeProgramId_(data[i][0]) !== programId) continue;
+    if (normalizeUsername_(data[i][1]) !== want) continue;
+    const active = String(data[i][2] || '').toUpperCase();
+    if (active === 'FALSE' || active === '0' || active === 'NO') return 0;
+    return i + 1;
+  }
+  return 0;
+}
+
+function overrideSheetRows_(ss) {
+  const sheet = ss.getSheetByName('ReleaseOverrides');
+  if (!sheet) return null;
+  const data = sheet.getDataRange().getValues();
+  if (!data.length) return { headers: [], rows: data, sheet: sheet };
+  return { headers: data[0] || [], rows: data, sheet: sheet };
+}
+
+function overrideActive_(value) {
+  const flag = String(value || '').trim().toUpperCase();
+  return flag === 'TRUE' || flag === '1' || flag === 'YES';
+}
+
+function findOverride_(ss, programId, testId, phase, scope, scopeId) {
+  const loaded = overrideSheetRows_(ss);
+  if (!loaded || !scopeId) return null;
+  const headers = loaded.headers;
+  const col = function (name, fallback) {
+    const idx = headerIndex_(headers, name);
+    return idx >= 0 ? idx : fallback;
+  };
+  const programCol = col('ProgramId', 0);
+  const testCol = col('TestId', 1);
+  const phaseCol = col('Phase', 2);
+  const scopeCol = col('Scope', 3);
+  const scopeIdCol = col('ScopeId', 4);
+  const openCol = col('OpenAt', 5);
+  const dueCol = col('DueAt', 6);
+  const closeCol = col('CloseAt', 7);
+  const activeCol = col('Active', 8);
+  const wantScope = String(scope || '').toUpperCase();
+  const wantId = wantScope === 'STUDENT' ? normalizeUsername_(scopeId) : String(scopeId || '').trim().toLowerCase();
+  for (let i = 1; i < loaded.rows.length; i++) {
+    const row = loaded.rows[i];
+    if (normalizeProgramId_(row[programCol]) !== programId) continue;
+    if (resolveTestId_(row[testCol]) !== resolveTestId_(testId)) continue;
+    if (normalizePhase_(row[phaseCol]) !== normalizePhase_(phase)) continue;
+    if (String(row[scopeCol] || '').trim().toUpperCase() !== wantScope) continue;
+    const rowId = wantScope === 'STUDENT'
+      ? normalizeUsername_(row[scopeIdCol])
+      : String(row[scopeIdCol] || '').trim().toLowerCase();
+    if (rowId !== wantId) continue;
+    const openAtRaw = String(row[openCol] || '');
+    const dueAtRaw = String(row[dueCol] || '');
+    const closeAtRaw = String(row[closeCol] || '');
+    return {
+      sheetRow: i + 1,
+      active: overrideActive_(row[activeCol]),
+      openAt: parseSheetDate_(openAtRaw),
+      dueAt: parseSheetDate_(dueAtRaw),
+      closeAt: parseSheetDate_(closeAtRaw),
+      openAtRaw: openAtRaw,
+      dueAtRaw: dueAtRaw,
+      closeAtRaw: closeAtRaw,
+    };
+  }
+  return null;
+}
+
+function applyWindow_(rel, windowRow, source) {
+  if (!windowRow || !windowRow.active) return rel;
+  rel.openAt = windowRow.openAt;
+  rel.dueAt = windowRow.dueAt;
+  rel.closeAt = windowRow.closeAt;
+  rel.openAtRaw = windowRow.openAtRaw;
+  rel.dueAtRaw = windowRow.dueAtRaw;
+  rel.closeAtRaw = windowRow.closeAtRaw;
+  rel.windowSource = source;
+  return rel;
+}
+
+function getReleaseForContext_(ss, testId, programId, phase, username) {
   if (!programId) return getRelease_(ss, testId);
   const row = getProgramTestRow_(ss, programId, testId, phase);
   if (!row || !row.assigned) return { error: 'test_not_assigned' };
-  return releaseFromProgramTest_(row, testId);
+  const rel = releaseFromProgramTest_(row, testId);
+  if (rel.error) return rel;
+  if (!username) return rel;
+  const sectionId = membershipSection_(ss, programId, username);
+  rel.sectionId = sectionId;
+  applyWindow_(rel, findOverride_(ss, programId, testId, phase, 'SECTION', sectionId), 'section');
+  applyWindow_(rel, findOverride_(ss, programId, testId, phase, 'STUDENT', username), 'student');
+  return rel;
+}
+
+function releaseIso_(value) {
+  return value ? value.toISOString() : '';
+}
+
+function releasePastDue_(rel, now) {
+  if (!rel || !rel.dueAt || !releaseAllowsStart_(rel, now)) return false;
+  return now.getTime() >= rel.dueAt.getTime();
+}
+
+function releaseView_(ss, programId, testId, phase, username) {
+  const row = getProgramTestRow_(ss, programId, testId, phase);
+  if (!row || !row.assigned) return { ok: false, error: 'not_found' };
+  const base = releaseFromProgramTest_(row, testId);
+  if (base.error) return { ok: false, error: base.error };
+  const sectionId = username ? membershipSection_(ss, programId, username) : '';
+  const section = sectionId ? findOverride_(ss, programId, testId, phase, 'SECTION', sectionId) : null;
+  const student = username ? findOverride_(ss, programId, testId, phase, 'STUDENT', username) : null;
+  const effective = getReleaseForContext_(ss, testId, programId, phase, username || '');
+  const now = new Date();
+  return {
+    ok: true,
+    result: {
+      programId: programId,
+      testId: resolveTestId_(testId),
+      phase: normalizePhase_(phase),
+      username: username ? normalizeUsername_(username) : '',
+      sectionId: sectionId,
+      cohort: {
+        openAt: row.openAtRaw || '',
+        dueAt: row.dueAtRaw || '',
+        closeAt: row.closeAtRaw || '',
+        manual: row.manual,
+        maxTries: String(row.maxTries),
+        timeLimitSec: String(row.timeLimitSec),
+      },
+      section: section && section.active ? {
+        sectionId: sectionId,
+        openAt: section.openAtRaw,
+        dueAt: section.dueAtRaw,
+        closeAt: section.closeAtRaw,
+      } : null,
+      student: student && student.active ? {
+        username: normalizeUsername_(username),
+        openAt: student.openAtRaw,
+        dueAt: student.dueAtRaw,
+        closeAt: student.closeAtRaw,
+      } : null,
+      effective: {
+        openAt: effective.openAtRaw || '',
+        dueAt: effective.dueAtRaw || '',
+        closeAt: effective.closeAtRaw || '',
+        source: effective.windowSource || 'cohort',
+        allowsStart: releaseAllowsStart_(effective, now),
+        pastDue: releasePastDue_(effective, now),
+      },
+    },
+  };
+}
+
+const RELEASE_OVERRIDE_HEADERS = ['ProgramId', 'TestId', 'Phase', 'Scope', 'ScopeId', 'OpenAt', 'DueAt', 'CloseAt', 'Active'];
+
+function scopedIdOk_(scope, raw) {
+  const value = scope === 'student' ? normalizeUsername_(raw) : String(raw || '').trim().toLowerCase();
+  if (!value || value.length > 64) return '';
+  if (scope === 'student') return value;
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(value)) return '';
+  return value;
+}
+
+function commandReadRelease_(ss, body) {
+  const programId = normalizeProgramId_(body.programId);
+  const testId = resolveTestId_(body.testId);
+  const phase = normalizePhase_(body.phase);
+  const username = normalizeUsername_(body.username);
+  if (!programId || !testId) return { ok: false, error: 'invalid_program' };
+  if (username && !activeMemberRow_(ss, programId, username)) return { ok: false, error: 'not_found' };
+  const view = releaseView_(ss, programId, testId, phase, username);
+  if (!view.ok) return view;
+  return {
+    ok: true,
+    ops: [],
+    programId: programId,
+    targetKey: programId + '|' + testId + '|' + phase + '|' + (username || 'cohort'),
+    detail: 'read release ' + programId + ' ' + testId + ' ' + phase,
+    result: view.result,
+  };
+}
+
+function commandSaveScopedRelease_(ss, body, scope) {
+  const programId = normalizeProgramId_(body.programId);
+  const testId = resolveTestId_(body.testId);
+  const phase = normalizePhase_(body.phase);
+  const scopeName = scope === 'student' ? 'STUDENT' : 'SECTION';
+  const scopeId = scopedIdOk_(scope, scope === 'student' ? body.username : body.sectionId);
+  if (!programId || !testId || !scopeId) return { ok: false, error: 'invalid_program' };
+  const row = getProgramTestRow_(ss, programId, testId, phase);
+  if (!row || !row.assigned) return { ok: false, error: 'not_found' };
+  if (scope === 'student' && !activeMemberRow_(ss, programId, scopeId)) return { ok: false, error: 'not_found' };
+  const existing = findOverride_(ss, programId, testId, phase, scopeName, scopeId);
+  const expected = body.expected || {};
+  const currentOpen = existing ? existing.openAtRaw : '';
+  const currentDue = existing ? existing.dueAtRaw : '';
+  const currentClose = existing ? existing.closeAtRaw : '';
+  if (String(expected.openAt || '') !== String(currentOpen || '')) return { ok: false, error: 'stale' };
+  if (String(expected.dueAt || '') !== String(currentDue || '')) return { ok: false, error: 'stale' };
+  if (String(expected.closeAt || '') !== String(currentClose || '')) return { ok: false, error: 'stale' };
+  const clearing = body.clear === true || String(body.clear || '').toLowerCase() === 'true';
+  const openAt = String(body.openAt || '');
+  const dueAt = String(body.dueAt || '');
+  const closeAt = String(body.closeAt || '');
+  if (!clearing) {
+    if (!openAt || isNaN(Date.parse(openAt))) return { ok: false, error: 'invalid_program' };
+    if (dueAt && isNaN(Date.parse(dueAt))) return { ok: false, error: 'invalid_program' };
+    if (closeAt && isNaN(Date.parse(closeAt))) return { ok: false, error: 'invalid_program' };
+    if (windowInvalid_(openAt, closeAt)) return { ok: false, error: 'invalid_program' };
+  }
+  const ops = [];
+  const sheet = ss.getSheetByName('ReleaseOverrides');
+  if (!sheet) {
+    if (clearing) {
+      return {
+        ok: true,
+        ops: ops,
+        programId: programId,
+        targetKey: programId + '|' + testId + '|' + phase + '|' + scopeName + '|' + scopeId,
+        detail: 'clear missing ' + scopeName + ' ' + scopeId,
+        result: { programId: programId, testId: testId, phase: phase, scope: scope, scopeId: scopeId, cleared: true, openAt: '', dueAt: '', closeAt: '' },
+      };
+    }
+    ops.push({ kind: 'addSheet', sheet: 'ReleaseOverrides', sheetId: 88111 });
+    ops.push({ kind: 'append', sheet: 'ReleaseOverrides', values: RELEASE_OVERRIDE_HEADERS });
+  } else {
+    const headers = sheet.getDataRange().getValues()[0] || [];
+    if (headerIndex_(headers, 'ProgramId') < 0) {
+      ops.push({ kind: 'append', sheet: 'ReleaseOverrides', values: RELEASE_OVERRIDE_HEADERS });
+    }
+  }
+  if (scope === 'student' && Object.prototype.hasOwnProperty.call(body, 'membershipSection')) {
+    const memberRow = activeMemberRow_(ss, programId, scopeId);
+    const members = ss.getSheetByName('ProgramStudents');
+    const memberHeaders = members.getDataRange().getValues()[0] || [];
+    let sectionCol = headerIndex_(memberHeaders, 'SectionId');
+    if (sectionCol < 0) {
+      if (!headerVacant_(members, 6)) return { ok: false, error: 'schema' };
+      ops.push({ kind: 'set', sheet: 'ProgramStudents', row: 1, col: 6, value: 'SectionId' });
+      sectionCol = 5;
+    }
+    const membershipSection = String(body.membershipSection || '').trim().toLowerCase();
+    if (membershipSection && !scopedIdOk_('section', membershipSection)) return { ok: false, error: 'invalid_program' };
+    ops.push({ kind: 'set', sheet: 'ProgramStudents', row: memberRow, col: sectionCol + 1, value: membershipSection });
+  }
+  if (!existing) {
+    if (!clearing) {
+      ops.push({
+        kind: 'append',
+        sheet: 'ReleaseOverrides',
+        values: [programId, testId, phase, scopeName, scopeId, openAt, dueAt, closeAt, 'TRUE'],
+      });
+    }
+  } else {
+    const headers = sheet ? (sheet.getDataRange().getValues()[0] || []) : RELEASE_OVERRIDE_HEADERS;
+    const col = function (name, fallback) {
+      const idx = headerIndex_(headers, name);
+      return (idx >= 0 ? idx : fallback) + 1;
+    };
+    const target = existing.sheetRow;
+    if (clearing) {
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('OpenAt', 5), value: '' });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('DueAt', 6), value: '' });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('CloseAt', 7), value: '' });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('Active', 8), value: 'FALSE' });
+    } else {
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('OpenAt', 5), value: openAt });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('DueAt', 6), value: dueAt });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('CloseAt', 7), value: closeAt });
+      ops.push({ kind: 'set', sheet: 'ReleaseOverrides', row: target, col: col('Active', 8), value: 'TRUE' });
+    }
+  }
+  return {
+    ok: true,
+    ops: ops,
+    programId: programId,
+    targetKey: programId + '|' + testId + '|' + phase + '|' + scopeName + '|' + scopeId,
+    detail: (clearing ? 'clear ' : 'window ') + scopeName + ' ' + programId + ' ' + testId + ' ' + phase + ' ' + scopeId,
+    result: {
+      programId: programId,
+      testId: testId,
+      phase: phase,
+      scope: scope,
+      scopeId: scopeId,
+      cleared: clearing,
+      openAt: clearing ? '' : openAt,
+      dueAt: clearing ? '' : dueAt,
+      closeAt: clearing ? '' : closeAt,
+    },
+  };
 }
 
 function getProgramState_(ss, programId, username, testId, phase) {
@@ -515,7 +838,7 @@ function authAndLoad(username, password, testId, programId, phase) {
   const loaded = loadQuestions(ss, testId);
   if (loaded.error) return respond({ error: loaded.error });
 
-  const rel = getReleaseForContext_(ss, testId, resolvedProgramId, phase);
+  const rel = getReleaseForContext_(ss, testId, resolvedProgramId, phase, username);
   if (rel.error) return respond({ error: rel.error });
 
   const now = new Date();
@@ -594,7 +917,7 @@ function submit(username, password, testId, answers, clientSubmissionId, program
       return { error: 'invalid_attempt' };
     }
 
-    const rel = getReleaseForContext_(ss, testId, resolvedProgramId, phase);
+    const rel = getReleaseForContext_(ss, testId, resolvedProgramId, phase, username);
     if (rel.error) return { error: rel.error };
     if (storedById && ownerContextMatches_(storedById, username, testId, resolvedProgramId, phase)) {
       return storedSubmitResponse_(storedById, rel, now, student, testId, resolvedProgramId);
@@ -615,7 +938,10 @@ function submit(username, password, testId, answers, clientSubmissionId, program
     } else {
       inFlight = findInFlight_(attemptsSheet, username, testId, cycle, resolvedProgramId, phase);
     }
-    if (!inFlight || inFlight.status !== 'in_flight') return { error: 'invalid_attempt' };
+    if (!inFlight || inFlight.status !== 'in_flight') {
+      if (!releaseAllowsStart_(rel, now)) return { error: 'not_released' };
+      return { error: 'invalid_attempt' };
+    }
 
     const startedAt = asDate_(inFlight.startedAt);
     const expired = isTimerExpired_(startedAt, inFlight.timeLimitSec, now);
@@ -806,7 +1132,7 @@ function buildTestsPayload_(ss, student, programId) {
     const lesson = item.lesson;
     const testId = item.testId;
     const phase = normalizePhase_(item.phase);
-    const rel = getReleaseForContext_(ss, testId, programId || '', phase);
+    const rel = getReleaseForContext_(ss, testId, programId || '', phase, username);
     if (rel.error === 'test_not_assigned') return null;
     const maxTries = rel.missing ? MAX_TRIES : rel.maxTries;
     const pstate = programId ? getProgramState_(ss, programId, usernameFromStudent_(student), testId, phase) : null;
@@ -814,6 +1140,11 @@ function buildTestsPayload_(ss, student, programId) {
     let state = 'open';
     if (rel.error) state = 'locked';
     else if (rel.missing) state = tries >= maxTries ? 'done' : 'open';
+    else if (rel.windowSource === 'section' || rel.windowSource === 'student') {
+      if (!rel.openAt) state = 'hidden';
+      else if (!releaseAllowsStart_(rel, now)) state = now.getTime() < rel.openAt.getTime() ? 'upcoming' : 'locked';
+      else state = 'open';
+    }
     else if (rel.manual === 'UNSET' || !rel.manual) state = tries >= maxTries ? 'done' : 'open';
     else if (rel.manual === 'AUTO' && !rel.openAt) state = 'hidden';
     else if (!releaseAllowsStart_(rel, now)) {
@@ -836,7 +1167,10 @@ function buildTestsPayload_(ss, student, programId) {
       tries: tries,
       maxTries: maxTries,
       openAt: rel.openAt ? rel.openAt.toISOString() : '',
+      dueAt: rel.dueAt ? rel.dueAt.toISOString() : '',
       closeAt: rel.closeAt ? rel.closeAt.toISOString() : '',
+      pastDue: releasePastDue_(rel, now),
+      windowSource: rel.windowSource || '',
       timeLimit: rel.missing ? QUIZ_TIME_SECONDS : rel.timeLimitSec,
       submitted: completeSitForProgram_(submitted, username, testId, programId || '', phase),
     };
@@ -1036,6 +1370,13 @@ function getRelease_(ss, testId) {
 
 function releaseAllowsStart_(rel, now) {
   if (!rel || rel.missing) return true;
+  if (rel.windowSource === 'section' || rel.windowSource === 'student') {
+    if (!rel.openAt) return false;
+    const t = now.getTime();
+    if (t < rel.openAt.getTime()) return false;
+    if (rel.closeAt && t > rel.closeAt.getTime()) return false;
+    return true;
+  }
   if (rel.manual === 'UNSET' || !rel.manual) return true;
   if (rel.manual === 'OPEN') return true;
   if (rel.manual === 'CLOSED') return false;
@@ -1048,6 +1389,9 @@ function releaseAllowsStart_(rel, now) {
 
 function keysVisible_(rel, now) {
   if (!rel || rel.missing) return false;
+  if (rel.windowSource === 'section' || rel.windowSource === 'student') {
+    return !!(rel.closeAt && now.getTime() > rel.closeAt.getTime());
+  }
   if (rel.manual === 'OPEN') return false;
   if (rel.manual === 'CLOSED') return true;
   if (rel.closeAt && now.getTime() > rel.closeAt.getTime()) return true;
@@ -1410,13 +1754,13 @@ function userEntered_(value) {
   return { userEnteredValue: { stringValue: String(value) } };
 }
 
-function opToRequest_(ss, op) {
+function opToRequest_(ss, op, pendingIds) {
   if (op.kind === 'addSheet') {
     return { addSheet: { properties: { sheetId: op.sheetId, title: op.sheet } } };
   }
   const sheet = ss.getSheetByName(op.sheet);
-  if (!sheet || !sheet.getSheetId) return null;
-  const sheetId = sheet.getSheetId();
+  const sheetId = sheet && sheet.getSheetId ? sheet.getSheetId() : (pendingIds && pendingIds[op.sheet]);
+  if (sheetId === undefined || sheetId === null || sheetId === '') return null;
   if (op.kind === 'append') {
     return {
       appendCells: {
@@ -1477,9 +1821,13 @@ function commitOps_(ss, ops, accessToken) {
   if (!ops || !ops.length) return { ok: true };
   if (!accessToken) return { ok: false, error: 'not_allowed' };
   ops = withGridExpansion_(ss, ops);
+  const pendingIds = {};
+  for (let p = 0; p < ops.length; p++) {
+    if (ops[p] && ops[p].kind === 'addSheet' && ops[p].sheet) pendingIds[ops[p].sheet] = ops[p].sheetId;
+  }
   const requests = [];
   for (let i = 0; i < ops.length; i++) {
-    const req = opToRequest_(ss, ops[i]);
+    const req = opToRequest_(ss, ops[i], pendingIds);
     if (!req) return { ok: false, error: 'batch_failed', detail: 'unmapped ' + String(ops[i] && ops[i].kind) + ' ' + String(ops[i] && ops[i].sheet) };
     requests.push(req);
   }
@@ -1622,6 +1970,7 @@ function dispatchCommand_(ss, auth, body) {
   const command = String(body.command || '');
   if (command === 'launch_program') return commandLaunch_(ss, auth, body);
   if (command === 'save_release') return commandSaveRelease_(ss, body);
+  if (command === 'read_release') return commandReadRelease_(ss, body);
   if (command === 'save_assignments') return commandSaveAssignments_(ss, auth, body);
   if (command === 'import_students') return commandImportStudents_(ss, body);
   if (command === 'reset_cycle') return commandReset_(ss, body);
@@ -1733,6 +2082,9 @@ function commandLaunch_(ss, auth, body) {
 }
 
 function commandSaveRelease_(ss, body) {
+  const scope = String(body.scope || 'cohort').trim().toLowerCase();
+  if (scope === 'section' || scope === 'student') return commandSaveScopedRelease_(ss, body, scope);
+  if (scope !== 'cohort') return { ok: false, error: 'invalid_program' };
   const programId = normalizeProgramId_(body.programId);
   const testId = resolveTestId_(body.testId);
   const phase = normalizePhase_(body.phase);
@@ -1757,6 +2109,11 @@ function commandSaveRelease_(ss, body) {
   if (String(expected.closeAt || '') !== String(live[6] || '')) return { ok: false, error: 'stale' };
   if (String(expected.maxTries || '') !== String(live[7] || '')) return { ok: false, error: 'stale' };
   if (String(expected.timeLimitSec || '') !== String(live[8] || '')) return { ok: false, error: 'stale' };
+  const dueIdx = headerIndex_(data[0] || [], 'DueAt');
+  const dueRaw = dueIdx >= 0 ? String(live[dueIdx] || '') : '';
+  const writesDue = Object.prototype.hasOwnProperty.call(body, 'dueAt');
+  if (writesDue && String(expected.dueAt || '') !== dueRaw) return { ok: false, error: 'stale' };
+  if (writesDue && String(body.dueAt || '').trim() && isNaN(Date.parse(String(body.dueAt)))) return { ok: false, error: 'invalid_program' };
   if (!positiveInt_(body.maxTries)) return { ok: false, error: 'invalid_program' };
   if (Number(body.timeLimitSec) < 0 || windowInvalid_(body.openAt, body.closeAt)) return { ok: false, error: 'invalid_program' };
   const manual = String(body.manual || 'UNSET').toUpperCase();
@@ -1768,6 +2125,14 @@ function commandSaveRelease_(ss, body) {
     { kind: 'set', sheet: 'ProgramTests', row: rowNumber, col: 8, value: String(Number(body.maxTries)) },
     { kind: 'set', sheet: 'ProgramTests', row: rowNumber, col: 9, value: String(Number(body.timeLimitSec) >= 0 ? Number(body.timeLimitSec) : 0) },
   ];
+  if (writesDue) {
+    const dueCol = dueIdx >= 0 ? dueIdx + 1 : 15;
+    if (dueIdx < 0) {
+      if (!headerVacant_(sheet, dueCol)) return { ok: false, error: 'schema' };
+      ops.push({ kind: 'set', sheet: 'ProgramTests', row: 1, col: dueCol, value: 'DueAt' });
+    }
+    ops.push({ kind: 'set', sheet: 'ProgramTests', row: rowNumber, col: dueCol, value: body.dueAt || '' });
+  }
   return {
     ok: true,
     ops: ops,
@@ -3327,6 +3692,16 @@ function runAcceptanceTests_() {
   check(!keysVisible_(upcoming, now), 'no keys while OPEN');
   check(keysVisible_({ missing: false, manual: 'CLOSED' }, now), 'keys after CLOSED');
   check(!keysVisible_(missing, now), 'legacy missing does not dump keys');
+  const makeup = {
+    missing: false,
+    manual: 'CLOSED',
+    windowSource: 'student',
+    openAt: new Date('2026-09-20T19:00:00Z'),
+    closeAt: new Date('2026-09-20T22:00:00Z'),
+  };
+  check(releaseAllowsStart_(makeup, now), 'student window opens while cohort is CLOSED');
+  check(!keysVisible_(makeup, now), 'open student window does not reveal keys');
+  check(!releaseAllowsStart_({ missing: false, manual: 'CLOSED', openAt: makeup.openAt, closeAt: makeup.closeAt }, now), 'classmate without a window stays closed');
 
   const started = new Date(now.getTime() - 630 * 1000);
   check(isTimerExpired_(started, 600, now), '630s is expired (limit+grace)');

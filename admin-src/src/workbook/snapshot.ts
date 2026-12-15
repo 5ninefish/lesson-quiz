@@ -11,7 +11,7 @@ import { missingTestsForProgram } from "../missing/calculate";
 import { reconcileOrphans } from "../reports/data-health";
 import { FORBIDDEN_VIEW_KEYS, PROGRAM, PROGRAM_TABLES } from "../config";
 import type { SheetValues } from "./cells";
-import { parsePrograms, parseProgramStudents, parseProgramStudentState, parseProgramTests } from "../programs/parser";
+import { parsePrograms, parseProgramStudents, parseProgramStudentState, parseProgramTests, parseReleaseOverrides } from "../programs/parser";
 import { parseLessonCatalog, parseLessonProgress, parseProgramLessons } from "./lessons";
 import { attributeResults, countByAttribution } from "../programs/attribution";
 
@@ -29,6 +29,7 @@ export type RawWorkbook = {
   lessonCatalog?: SheetValues;
   programLessons?: SheetValues;
   lessonProgress?: SheetValues;
+  releaseOverrides?: SheetValues;
 };
 
 export function buildSnapshot(raw: RawWorkbook, now = new Date()): DashboardSnapshot {
@@ -42,6 +43,7 @@ export function buildSnapshot(raw: RawWorkbook, now = new Date()): DashboardSnap
   const membershipsP = parseProgramStudents(raw.programStudents || []);
   const programTestsP = parseProgramTests(raw.programTests || [], now);
   const stateP = parseProgramStudentState(raw.programStudentState || []);
+  const overridesP = parseReleaseOverrides(raw.releaseOverrides || []);
   const attributed = attributeResults(resultsP.results, attemptsP.attempts);
   const missingProgramTables = PROGRAM_TABLES.filter((tab) => {
     if (tab === "Programs") return !(raw.programs && raw.programs.length);
@@ -70,6 +72,7 @@ export function buildSnapshot(raw: RawWorkbook, now = new Date()): DashboardSnap
     ...membershipsP.issues,
     ...programTestsP.issues,
     ...stateP.issues,
+    ...overridesP.issues,
     ...tableIssues,
     ...reconcileOrphans(studentsP.students, attributed, attemptsP.attempts),
   ];
@@ -99,6 +102,7 @@ export function buildSnapshot(raw: RawWorkbook, now = new Date()): DashboardSnap
     programStudents: membershipsP.memberships,
     programTests: programTestsP.tests,
     programState: stateP.state,
+    releaseOverrides: overridesP.overrides,
     programTablesPresent,
     missingProgramTables,
     legacyAttributedResults: countByAttribution(attributed, "legacy_default"),

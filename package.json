@@ -7,7 +7,8 @@
     "build": "vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "walkthrough": "python3 scripts/staff_walkthrough.py"
+    "walkthrough": "python3 scripts/staff_walkthrough.py",
+    "kickoff": "vite --host 127.0.0.1 --port 8777 --strictPort"
   },
   "devDependencies": {
     "jsdom": "^26.1.0",

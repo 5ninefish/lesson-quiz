@@ -8,6 +8,12 @@ export default defineConfig({
     outDir: resolve(__dirname, "admin-v2"),
     emptyOutDir: true,
     sourcemap: true,
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, "admin-src/index.html"),
+        kickoff: resolve(__dirname, "admin-src/kickoff.html"),
+      },
+    },
   },
   test: {
     environment: "node",

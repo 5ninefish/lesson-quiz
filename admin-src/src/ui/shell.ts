@@ -13,7 +13,7 @@ import { renderOverview } from "./overview";
 import { emptyWizard, renderWizard, type WizardState } from "./program-wizard";
 import { pageOf, parseRosterPaste, type RosterImportRow } from "../programs/roster-import";
 import { studentTestUrl } from "../programs/urls";
-import { renderReleases } from "./releases";
+import { renderReleases, type ReleaseWindowRequest } from "./releases";
 import { renderMissing } from "./missing";
 import { warnIfBrowserRefreshSignedOut } from "./relogin-warning";
 import { attemptDeadlineMs, formatClock, timeLeftText } from "../workbook/attempts";
@@ -54,6 +54,7 @@ export type ShellOpts = {
   onEditAssignments: (programId: string) => void;
   onLaunch: (plan: LaunchPlan) => void;
   onApplyRelease: (preview: MutationPreview) => void;
+  onSaveWindow?: (request: ReleaseWindowRequest) => void;
   onEnableEditing: () => void;
   onInitTables: () => void;
   onSeedHokulani: () => void;
@@ -79,6 +80,7 @@ let onWizardChangeCb: (w: WizardState) => void = () => {};
 let onEditAssignmentsCb: (programId: string) => void = () => {};
 let onLaunchCb: (plan: LaunchPlan) => void = () => {};
 let onApplyReleaseCb: (preview: MutationPreview) => void = () => {};
+let onSaveWindowCb: (request: ReleaseWindowRequest) => void = () => {};
 let onEnableEditingCb: () => void = () => {};
 let onInitTablesCb: () => void = () => {};
 let onSeedHokulaniCb: () => void = () => {};
@@ -324,6 +326,10 @@ function mountChrome(): void {
   demo.onclick = () => onDemoCb();
   const walkthrough = el("button", { type: "button", id: "btn-spring-walkthrough", class: "primary" }, "Spring walkthrough");
   walkthrough.onclick = () => onSpringWalkthroughCb();
+  const kickoff = el("button", { type: "button", id: "btn-jan16-kickoff" }, "Jan 16 kickoff");
+  kickoff.onclick = () => {
+    window.location.href = "kickoff.html";
+  };
   const signin = el("button", { type: "button", class: "primary", id: "btn-signin" }, "Sign in with UH Google");
   signin.onclick = () => onSignInCb();
   const refresh = el("button", { type: "button", id: "btn-refresh" }, "Refresh");
@@ -334,7 +340,7 @@ function mountChrome(): void {
   edit.onclick = () => onEnableEditingCb();
   const previewStudent = el("button", { type: "button", id: "btn-preview-student" }, "Preview as student");
   previewStudent.onclick = () => onPreviewStudentCb();
-  ops.append(cheat, walkthrough, demo, previewStudent, signin, refresh, edit, signout);
+  ops.append(cheat, walkthrough, kickoff, demo, previewStudent, signin, refresh, edit, signout);
   header.append(brandRow, ops);
   app.append(header);
 
@@ -546,6 +552,7 @@ function renderMain(opts: ShellOpts): void {
       opts.writeEnabled,
       opts.account || "instructor",
       (preview) => onApplyReleaseCb(preview),
+      (request) => onSaveWindowCb(request),
     );
   } else if (opts.screen === "attempts") {
     pageHeading(main, "Attempts", "attempts");
@@ -714,6 +721,7 @@ export function renderShell(opts: ShellOpts): void {
   onEditAssignmentsCb = opts.onEditAssignments;
   onLaunchCb = opts.onLaunch;
   onApplyReleaseCb = opts.onApplyRelease;
+  onSaveWindowCb = opts.onSaveWindow || (() => {});
   onEnableEditingCb = opts.onEnableEditing;
   onInitTablesCb = opts.onInitTables;
   onSeedHokulaniCb = opts.onSeedHokulani;

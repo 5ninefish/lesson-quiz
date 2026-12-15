@@ -27,13 +27,14 @@ export const RANGES = {
   results: "Results!A:AZ",
   audit: "Audit!A:H",
   programs: "Programs!A:I",
-  programStudents: "ProgramStudents!A:E",
-  programTests: "ProgramTests!A:N",
+  programStudents: "ProgramStudents!A:F",
+  programTests: "ProgramTests!A:O",
   programStudentState: "ProgramStudentState!A:H",
   testCatalog: "TestCatalog!A:G",
   lessonCatalog: "LessonCatalog!A:E",
   programLessons: "ProgramLessons!A:J",
   lessonProgress: "LessonProgress!A:I",
+  releaseOverrides: "ReleaseOverrides!A:I",
 } as const;
 
 export const PROGRAM_TABLES = ["Programs", "ProgramStudents", "ProgramTests", "ProgramStudentState"] as const;

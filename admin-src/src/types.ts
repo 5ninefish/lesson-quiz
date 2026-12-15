@@ -139,6 +139,7 @@ export type ProgramStudentView = {
   assignedAtHst: string;
   assignedBy: string;
   rowNumber: number;
+  sectionId?: string;
 };
 
 export type ProgramTestView = {
@@ -149,6 +150,7 @@ export type ProgramTestView = {
   manual: ReleaseManual;
   openAt: string;
   closeAt: string;
+  dueAt?: string;
   maxTries: number;
   timeLimitSec: number;
   updatedAtHst: string;
@@ -158,6 +160,19 @@ export type ProgramTestView = {
   state: ReleaseView["state"];
   stateLabel: string;
   phase?: "SINGLE" | "PRE" | "POST";
+};
+
+export type ReleaseOverrideView = {
+  programId: string;
+  testId: TestId;
+  phase: "SINGLE" | "PRE" | "POST";
+  scope: "SECTION" | "STUDENT";
+  scopeId: string;
+  openAt: string;
+  dueAt: string;
+  closeAt: string;
+  active: boolean;
+  rowNumber: number;
 };
 
 export type ProgramStateView = {
@@ -228,6 +243,7 @@ export type DashboardSnapshot = {
   programStudents: ProgramStudentView[];
   programTests: ProgramTestView[];
   programState: ProgramStateView[];
+  releaseOverrides: ReleaseOverrideView[];
   programTablesPresent: boolean;
   missingProgramTables: string[];
   legacyAttributedResults: number;

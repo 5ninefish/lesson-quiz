@@ -15,6 +15,7 @@ import { requestWriteScope } from "./auth/google-token";
 import { seedHokulaniPlan } from "./programs/seed";
 import { minutesToSeconds, phaseOf } from "./programs/ids";
 import { postInstructorCommand, type CommandResponse } from "./google/backend-client";
+import type { ReleaseWindowRequest } from "./ui/releases";
 import { PUBLISHED_LESSONS } from "./teaching";
 import type { LessonDraft } from "./ui/lessons";
 import { confirmDialog } from "./ui/dialogs";
@@ -138,6 +139,9 @@ function paint(): void {
     },
     onApplyRelease: (preview) => {
       void saveRelease(preview);
+    },
+    onSaveWindow: (request) => {
+      void saveReleaseWindow(request);
     },
     onLaunch: (plan) => {
       if (plan.blocking.length) {
@@ -679,6 +683,58 @@ async function saveRelease(preview: MutationPreview): Promise<void> {
       .join("\n") === beforeAttempts.join("\n");
     if (!result.ok || !policyOk || !attemptsOk) showCommandResult(result.ok ? { ok: false, error: "verify" } : result, "");
     else banner = { kind: "ok", text: "Release saved. An attempt already in progress keeps its own timer and tries." };
+    paint();
+  };
+  armWrite(write, "Google will ask for permission to edit this workbook.");
+}
+
+
+async function saveReleaseWindow(request: ReleaseWindowRequest): Promise<void> {
+  if (refuseDemo() || !snap) return;
+  const write = async () => {
+    const cohort = request.scope === "cohort";
+    const payload = cohort
+      ? {
+          programId: request.programId,
+          testId: request.testId,
+          phase: request.phase,
+          scope: "cohort",
+          manual: request.manual,
+          openAt: request.openAt,
+          dueAt: request.dueAt,
+          closeAt: request.closeAt,
+          maxTries: request.maxTries,
+          timeLimitSec: request.timeLimitSec,
+          expected: request.expectedCohort,
+        }
+      : {
+          programId: request.programId,
+          testId: request.testId,
+          phase: request.phase,
+          scope: request.scope,
+          sectionId: request.sectionId,
+          username: request.username,
+          openAt: request.openAt,
+          dueAt: request.dueAt,
+          closeAt: request.closeAt,
+          clear: request.clear,
+          expected: request.expectedScope,
+        };
+    const result = await postInstructorCommand("save_release", payload, crypto.randomUUID());
+    const read = await postInstructorCommand("read_release", {
+      programId: request.programId,
+      testId: request.testId,
+      phase: request.phase,
+      username: request.scope === "student" ? request.username : "",
+    }, crypto.randomUUID());
+    await refreshLive(true);
+    const effective = (read.result && read.result.effective) as { source?: string; openAt?: string; dueAt?: string; closeAt?: string; allowsStart?: boolean } | undefined;
+    const level = request.scope === "student" ? read.result?.student : request.scope === "section" ? read.result?.section : read.result?.cohort;
+    const savedDates = request.clear
+      ? level == null || request.scope === "cohort"
+      : !!level && (level as { openAt?: string }).openAt === request.openAt && (level as { dueAt?: string }).dueAt === request.dueAt && (level as { closeAt?: string }).closeAt === request.closeAt;
+    if (!result.ok || !read.ok || !savedDates) showCommandResult(result.ok && read.ok ? { ok: false, error: "verify" } : (result.ok ? read : result), "");
+    else banner = { kind: "ok", text: `Release saved for ${request.scope}. Effective source ${effective?.source || "cohort"}. Due stays independent of access.` };
     paint();
   };
   armWrite(write, "Google will ask for permission to edit this workbook.");

@@ -54,6 +54,7 @@ export async function loadRawWorkbook(signal?: AbortSignal): Promise<RawWorkbook
     lessonCatalog: pick("lessonCatalog"),
     programLessons: pick("programLessons"),
     lessonProgress: pick("lessonProgress"),
+    releaseOverrides: pick("releaseOverrides"),
   };
 }
 

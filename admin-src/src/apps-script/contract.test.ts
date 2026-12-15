@@ -641,3 +641,410 @@ describe("Apps Script dashboard contract", () => {
     expect(wrap?.regraded).toBe(true);
   });
 });
+
+describe("release windows", () => {
+  it("keeps one student's makeup open after cohort close, including clear, phase, legacy, and submit", () => {
+    const live = book();
+    const code = loadCode(live) as unknown as Record<string, (...args: unknown[]) => { getContent?: () => string }>;
+    const call = (body: Record<string, unknown>) => payload(code as unknown as ReturnType<typeof loadCode>, code.commandPost_(body));
+    const editor = (body: Record<string, unknown>) => call({ accessToken: "editor-token", ...body });
+    const older = new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString();
+    const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const duePast = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+    const future = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    const blank = { openAt: "", dueAt: "", closeAt: "" };
+
+    expect(editor({
+      mutationId: "launch-windows",
+      command: "launch_program",
+      program: { programId: "program-w", programName: "Window Cohort", status: "ACTIVE" },
+      students: [{ username: "ada" }, { username: "bee" }],
+      tests: [
+        { testId: "SCI-CS", phase: "PRE", sortOrder: 1, manual: "AUTO", openAt: older, closeAt: past, maxTries: 2, timeLimitSec: 0 },
+        { testId: "SCI-CS", phase: "POST", sortOrder: 2, manual: "AUTO", openAt: older, closeAt: past, maxTries: 2, timeLimitSec: 0 },
+        { testId: "SCI-SOIL", phase: "PRE", sortOrder: 3, manual: "UNSET", openAt: older, closeAt: past, maxTries: 2, timeLimitSec: 0 },
+        { testId: "SCI-SOIL", phase: "POST", sortOrder: 4, manual: "AUTO", openAt: older, closeAt: past, maxTries: 2, timeLimitSec: 0 },
+      ],
+    }).ok).toBe(true);
+
+    const members = live.getSheetByName("ProgramStudents");
+    if (!members) throw new Error("missing members");
+    members.grid[0][5] = "SectionId";
+    for (const row of members.grid.slice(1)) {
+      if (row[0] === "program-w") row[5] = "section-a";
+    }
+
+    const legacyOpen = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-SOIL", "program-w", "PRE"));
+    expect(legacyOpen.ok).toBe(true);
+    expect(legacyOpen).not.toHaveProperty("score");
+    const legacyClosed = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-SOIL", "program-w", "POST"));
+    expect(legacyClosed.error).toBe("not_released");
+    expect(live.getSheetByName("ReleaseOverrides")).toBeNull();
+
+    const viewer = call({
+      accessToken: "viewer-token",
+      mutationId: "deny-window",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      openAt: older,
+      dueAt: duePast,
+      closeAt: future,
+      expected: blank,
+    });
+    expect(viewer.error).toBe("not_allowed");
+    const studentWrite = payload(code as unknown as ReturnType<typeof loadCode>, code.doPost({
+      postData: { contents: JSON.stringify({ action: "save_release", username: "ada", password: "secret", openAt: future, programId: "program-w" }) },
+    }));
+    expect(studentWrite.error).toBe("unknown_action");
+    expect(live.getSheetByName("ReleaseOverrides")).toBeNull();
+
+    const attemptsBefore = (live.getSheetByName("Attempts")?.grid || []).length;
+    const saved = editor({
+      mutationId: "ada-pre-window",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      openAt: older,
+      dueAt: duePast,
+      closeAt: future,
+      expected: blank,
+    });
+    expect(saved.ok).toBe(true);
+    expect((live.getSheetByName("Attempts")?.grid || []).length).toBe(attemptsBefore);
+    const cohortRow = (live.getSheetByName("ProgramTests")?.grid || []).find((row) => row[0] === "program-w" && row[1] === "SCI-CS" && row.includes("PRE"));
+    expect(cohortRow?.[4]).toBe("AUTO");
+    expect(cohortRow?.[6]).toBe(past);
+    expect(cohortRow?.[7]).toBe("2");
+
+    const stale = editor({
+      mutationId: "ada-pre-stale",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      openAt: older,
+      dueAt: "",
+      closeAt: future,
+      expected: blank,
+    });
+    expect(stale.error).toBe("stale");
+
+    const readAda = editor({
+      mutationId: "read-ada-pre",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+    });
+    expect(readAda.ok).toBe(true);
+    const adaView = readAda.result as {
+      sectionId: string;
+      student: { openAt: string; dueAt: string; closeAt: string } | null;
+      effective: { source: string; openAt: string; dueAt: string; closeAt: string; allowsStart: boolean; pastDue: boolean };
+    };
+    expect(adaView.sectionId).toBe("section-a");
+    expect(adaView.student).toMatchObject({ openAt: older, dueAt: duePast, closeAt: future });
+    expect(adaView.effective).toMatchObject({ source: "student", openAt: older, dueAt: duePast, closeAt: future, allowsStart: true, pastDue: true });
+
+    const readPost = editor({
+      mutationId: "read-ada-post",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "POST",
+      username: "ada",
+    });
+    expect((readPost.result as { student: unknown; effective: { allowsStart: boolean } }).student).toBeNull();
+    expect((readPost.result as { effective: { allowsStart: boolean } }).effective.allowsStart).toBe(false);
+
+    const listedAda = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("ada", "secret", "program-w"));
+    const listedBee = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("bee", "other", "program-w"));
+    const preOf = (body: Record<string, unknown>, phase: string) =>
+      (body.tests as Array<Record<string, unknown>>).find((row) => row.testId === "SCI-CS" && row.phase === phase);
+    expect(preOf(listedAda, "PRE")).toMatchObject({ state: "open", pastDue: true, windowSource: "student" });
+    expect(preOf(listedAda, "POST")).toMatchObject({ state: "locked", windowSource: "cohort" });
+    expect(preOf(listedBee, "PRE")).toMatchObject({ state: "locked", windowSource: "cohort" });
+
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.submit("bee", "other", "SCI-CS", { 1: "A" }, "", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "POST")).error).toBe("not_released");
+
+    expect(editor({
+      mutationId: "bee-post-window",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "POST",
+      username: "bee",
+      openAt: older,
+      dueAt: "",
+      closeAt: future,
+      expected: blank,
+    }).ok).toBe(true);
+    const beePost = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "POST"));
+    expect(beePost.ok).toBe(true);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "POST")).error).toBe("not_released");
+    expect(editor({
+      mutationId: "clear-bee-post",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "POST",
+      username: "bee",
+      clear: true,
+      expected: { openAt: older, dueAt: "", closeAt: future },
+    }).ok).toBe(true);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "POST")).error).toBe("not_released");
+
+    const closedFlag = editor({
+      mutationId: "cohort-manual-closed",
+      command: "save_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      manual: "CLOSED",
+      openAt: older,
+      closeAt: past,
+      maxTries: 2,
+      timeLimitSec: 0,
+      expected: { manual: "AUTO", openAt: older, closeAt: past, maxTries: "2", timeLimitSec: "0" },
+    });
+    expect(closedFlag.ok).toBe(true);
+    const duringClose = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("ada", "secret", "program-w"));
+    const duringBee = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("bee", "other", "program-w"));
+    expect(preOf(duringClose, "PRE")).toMatchObject({ state: "open", windowSource: "student" });
+    expect(preOf(duringBee, "PRE")).toMatchObject({ state: "locked" });
+    const adaWhileClosed = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE"));
+    expect(adaWhileClosed.ok).toBe(true);
+    expect(adaWhileClosed).not.toHaveProperty("score");
+    expect(JSON.stringify(adaWhileClosed)).not.toMatch(/"correct"/);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.submit("bee", "other", "SCI-CS", { 1: "A" }, "", "program-w", "PRE")).error).toBe("not_released");
+    expect(editor({
+      mutationId: "cohort-manual-auto",
+      command: "save_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      manual: "AUTO",
+      openAt: older,
+      closeAt: past,
+      maxTries: 2,
+      timeLimitSec: 0,
+      expected: { manual: "CLOSED", openAt: older, closeAt: past, maxTries: "2", timeLimitSec: "0" },
+    }).ok).toBe(true);
+
+    expect(editor({
+      mutationId: "clear-ada-pre",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      clear: true,
+      expected: { openAt: older, dueAt: duePast, closeAt: future },
+    }).ok).toBe(true);
+    expect((editor({
+      mutationId: "read-ada-cleared",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+    }).result as { student: unknown; effective: { source: string; allowsStart: boolean } }).effective).toMatchObject({ source: "cohort", allowsStart: false });
+
+    expect(editor({
+      mutationId: "section-open",
+      command: "save_release",
+      scope: "section",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      sectionId: "section-a",
+      openAt: older,
+      dueAt: future,
+      closeAt: future,
+      expected: blank,
+    }).ok).toBe(true);
+    const sectionAda = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("ada", "secret", "program-w"));
+    const sectionBee = payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("bee", "other", "program-w"));
+    expect(preOf(sectionAda, "PRE")).toMatchObject({ state: "open", windowSource: "section", pastDue: false });
+    expect(preOf(sectionBee, "PRE")).toMatchObject({ state: "open", windowSource: "section" });
+    expect(preOf(sectionAda, "POST")?.state).toBe("locked");
+
+    expect(editor({
+      mutationId: "bee-closed-override",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "bee",
+      openAt: older,
+      dueAt: "",
+      closeAt: past,
+      expected: blank,
+    }).ok).toBe(true);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+    expect(preOf(payload(code as unknown as ReturnType<typeof loadCode>, code.getTries("ada", "secret", "program-w")), "PRE")?.state).toBe("open");
+    expect(editor({
+      mutationId: "clear-bee-pre",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "bee",
+      clear: true,
+      expected: { openAt: older, dueAt: "", closeAt: past },
+    }).ok).toBe(true);
+    expect((editor({
+      mutationId: "read-bee-section",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "bee",
+    }).result as { student: unknown; section: { closeAt: string } | null; effective: { source: string } })).toMatchObject({
+      student: null,
+      effective: { source: "section" },
+    });
+    expect(editor({
+      mutationId: "clear-section",
+      command: "save_release",
+      scope: "section",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      sectionId: "section-a",
+      clear: true,
+      expected: { openAt: older, dueAt: future, closeAt: future },
+    }).ok).toBe(true);
+    expect((editor({
+      mutationId: "read-ada-cohort-again",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+    }).result as { effective: { source: string; allowsStart: boolean } }).effective).toMatchObject({ source: "cohort", allowsStart: false });
+
+    expect(editor({
+      mutationId: "ada-pre-again",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      openAt: older,
+      dueAt: "",
+      closeAt: future,
+      expected: blank,
+    }).ok).toBe(true);
+    const started = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE"));
+    expect(started.ok).toBe(true);
+    const questions = started.questions as Array<Record<string, unknown>>;
+    expect(questions.length).toBeGreaterThan(0);
+    expect(Object.keys(questions[0]).sort()).toEqual(["num", "options", "question"]);
+    expect(JSON.stringify(started)).not.toMatch(/"correct"/);
+    const firstId = String(started.submissionId);
+    const answers: Record<string, string> = {};
+    questions.forEach((item) => { answers[String(item.num)] = "A"; });
+    const submitted = payload(code as unknown as ReturnType<typeof loadCode>, code.submit("ada", "secret", "SCI-CS", answers, firstId, "program-w", "PRE"));
+    expect(submitted.ok).toBe(true);
+    expect(submitted).not.toHaveProperty("score");
+    const second = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE"));
+    expect(second.ok).toBe(true);
+    const secondId = String(second.submissionId);
+    expect(secondId).not.toBe(firstId);
+    expect(editor({
+      mutationId: "clear-ada-inflight",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      clear: true,
+      expected: { openAt: older, dueAt: "", closeAt: future },
+    }).ok).toBe(true);
+    const resumed = payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE"));
+    expect(resumed.submissionId).toBe(secondId);
+    const finished = payload(code as unknown as ReturnType<typeof loadCode>, code.submit("ada", "secret", "SCI-CS", answers, secondId, "program-w", "PRE"));
+    expect(finished.ok).toBe(true);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.submit("ada", "secret", "SCI-CS", answers, "missing-id", "program-w", "PRE")).error).toBe("not_released");
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("bee", "other", "SCI-CS", "program-w", "PRE")).error).toBe("not_released");
+
+    expect(editor({
+      mutationId: "ada-pre-limit",
+      command: "save_release",
+      scope: "student",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "ada",
+      openAt: older,
+      dueAt: "",
+      closeAt: future,
+      expected: blank,
+    }).ok).toBe(true);
+    expect(payload(code as unknown as ReturnType<typeof loadCode>, code.authAndLoad("ada", "secret", "SCI-CS", "program-w", "PRE")).error).toBe("max_attempts_reached");
+    expect(cohortRow?.[7]).toBe("2");
+    const adaResults = (live.getSheetByName("Results")?.grid || []).filter((row) => row.join(" ").includes(firstId) || row.join(" ").includes(secondId));
+    expect(adaResults).toHaveLength(2);
+
+    expect(editor({
+      mutationId: "post-due-independent",
+      command: "save_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "POST",
+      manual: "AUTO",
+      openAt: older,
+      dueAt: duePast,
+      closeAt: future,
+      maxTries: 2,
+      timeLimitSec: 0,
+      expected: { manual: "AUTO", openAt: older, dueAt: "", closeAt: past, maxTries: "2", timeLimitSec: "0" },
+    }).ok).toBe(true);
+    const dueRead = editor({
+      mutationId: "read-post-due",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "POST",
+      username: "ada",
+    });
+    expect((dueRead.result as { cohort: { dueAt: string }; effective: { pastDue: boolean; allowsStart: boolean; source: string } }).cohort.dueAt).toBe(duePast);
+    expect((dueRead.result as { effective: { pastDue: boolean; allowsStart: boolean; source: string } }).effective).toMatchObject({
+      source: "cohort",
+      pastDue: true,
+      allowsStart: true,
+    });
+    const preStill = editor({
+      mutationId: "read-pre-after-post-due",
+      command: "read_release",
+      programId: "program-w",
+      testId: "SCI-CS",
+      phase: "PRE",
+      username: "bee",
+    });
+    expect((preStill.result as { effective: { allowsStart: boolean } }).effective.allowsStart).toBe(false);
+  });
+});

@@ -150,6 +150,8 @@ export function parseProgramStudents(values: SheetValues): ProgramStudentsParse 
     } else {
       seen.set(key, rowNumber);
     }
+    const sectionIdx = headerIndex(headers, "SectionId");
+    const sectionId = sectionIdx >= 0 ? cell(row, sectionIdx).trim().toLowerCase() : "";
     memberships.push({
       programId,
       username,
@@ -157,6 +159,7 @@ export function parseProgramStudents(values: SheetValues): ProgramStudentsParse 
       assignedAtHst: cell(row, col("AssignedAtHST", 3)),
       assignedBy: cell(row, col("AssignedBy", 4)),
       rowNumber,
+      ...(sectionId ? { sectionId } : {}),
     });
   }
   return { memberships, issues };
@@ -209,6 +212,8 @@ export function parseProgramTests(values: SheetValues, now = new Date()): Progra
     const manual = asManual(cell(row, col("Manual", 4)));
     const openAt = cell(row, col("OpenAt", 5));
     const closeAt = cell(row, col("CloseAt", 6));
+    const dueIdx = headerIndex(headers, "DueAt");
+    const dueAt = dueIdx >= 0 ? cell(row, dueIdx) : "";
     const maxTries = asInt(cell(row, col("MaxTries", 7)));
     const timeLimitSec = asInt(cell(row, col("TimeLimitSec", 8)));
     const ev = evaluateRelease({ manual, openAt, closeAt }, now);
@@ -220,6 +225,7 @@ export function parseProgramTests(values: SheetValues, now = new Date()): Progra
       manual,
       openAt,
       closeAt,
+      ...(dueAt ? { dueAt } : {}),
       maxTries: maxTries && maxTries > 0 ? maxTries : 2,
       timeLimitSec: timeLimitSec != null && timeLimitSec >= 0 ? timeLimitSec : 0,
       updatedAtHst: cell(row, col("UpdatedAtHST", 9)),
@@ -307,4 +313,50 @@ export function parseProgramStudentState(values: SheetValues): ProgramStateParse
 
 export function defaultProgramId(): string {
   return PROGRAM.legacyDefaultProgramId;
+}
+
+export function parseReleaseOverrides(values: SheetValues): { overrides: import("../types").ReleaseOverrideView[]; issues: HealthIssue[] } {
+  const issues: HealthIssue[] = [];
+  const overrides: import("../types").ReleaseOverrideView[] = [];
+  if (!values.length) return { overrides, issues };
+  const headered = looksLikeHeaderRow(values[0], ["ProgramId", "TestId", "Scope", "ScopeId"]);
+  const start = headered ? 1 : 0;
+  const headers = headered ? values[0].map((c) => String(c ?? "").trim()) : [];
+  const col = (name: string, fallback: number) =>
+    headered && headerIndex(headers, name) >= 0 ? headerIndex(headers, name) : fallback;
+  for (let i = start; i < values.length; i++) {
+    const row = values[i];
+    const rowNumber = i + 1;
+    if (!rowHasContent(row)) continue;
+    const programId = normalizeProgramId(cell(row, col("ProgramId", 0)));
+    const testId = canonicalTestId(cell(row, col("TestId", 1)));
+    const scope = cell(row, col("Scope", 3)).toUpperCase();
+    const scopeId = cell(row, col("ScopeId", 4)).trim().toLowerCase();
+    const activeRaw = cell(row, col("Active", 8)).toUpperCase();
+    const active = activeRaw === "TRUE" || activeRaw === "1" || activeRaw === "YES";
+    if (!isValidProgramId(programId) || !testId || (scope !== "SECTION" && scope !== "STUDENT") || !scopeId) {
+      issues.push({
+        id: `override-bad-${rowNumber}`,
+        severity: "error",
+        tab: "ReleaseOverrides",
+        rowNumber,
+        message: "Release override row is missing a program, assessment, scope, or id.",
+      });
+      continue;
+    }
+    if (!active) continue;
+    overrides.push({
+      programId,
+      testId,
+      phase: phaseOf(cell(row, col("Phase", 2))),
+      scope,
+      scopeId,
+      openAt: cell(row, col("OpenAt", 5)),
+      dueAt: cell(row, col("DueAt", 6)),
+      closeAt: cell(row, col("CloseAt", 7)),
+      active: true,
+      rowNumber,
+    });
+  }
+  return { overrides, issues };
 }
