@@ -1,0 +1,202 @@
+import { readFileSync } from "node:fs";
+import { JSDOM } from "jsdom";
+import { afterEach, expect, it, vi } from "vitest";
+
+const dashboardHtml = readFileSync("index.html", "utf8");
+const dashboards: Window[] = [];
+const assigned = {
+  ok: true,
+  programId: "fall",
+  programs: ["fall", "teach"],
+  programNames: { fall: "Fall cohort", teach: "Teaching sandbox" },
+};
+
+function openDashboard(reply: (program: string) => object, query = "") {
+  const window: Window = new JSDOM(dashboardHtml, {
+    url: "https://school.example/lesson-quiz/" + query,
+    runScripts: "dangerously",
+    beforeParse(window: Window) {
+      window.fetch = vi.fn(async (_url, options) => {
+        const request = options?.body ? JSON.parse(String(options.body)) : null;
+        return new Response(JSON.stringify(request ? reply(request.programId) : { lessons: [] }));
+      });
+    },
+  }).window;
+  dashboards.push(window);
+  (window.document.getElementById("username") as HTMLInputElement).value = "learner";
+  (window.document.getElementById("password") as HTMLInputElement).value = "fixture-only";
+  const login = (window as Window & { login(): Promise<void> }).login;
+  return { window, login };
+}
+
+afterEach(() => {
+  for (const window of dashboards.splice(0)) window.close();
+});
+
+it("opens practice inside the student dashboard with no sign-in or student request", () => {
+  const { window } = openDashboard(() => ({ ok: false }));
+  const page = window.document;
+  expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
+  expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
+  expect(window.fetch).not.toHaveBeenCalled();
+});
+
+it.each(["?signin=1", "?program=fall&test=SCI-CS&phase=PRE", "?lesson=sci-cs"])(
+  "keeps the enrolled-student entry point for %s",
+  query => {
+    const { window } = openDashboard(() => ({ ok: false }), query);
+    const page = window.document;
+    expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(true);
+    expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(false);
+    expect(page.querySelector("#guest-learning iframe")?.hasAttribute("src")).toBe(false);
+  },
+);
+
+it("provides five spring activities and routes sign-in back to the dashboard entry", () => {
+  const html = readFileSync("lessons/spring-2027/index.html", "utf8");
+  const { window } = new JSDOM(html, {
+    url: "https://school.example/lesson-quiz/lessons/spring-2027/",
+    runScripts: "dangerously",
+    beforeParse(window: Window) { window.fetch = vi.fn(); },
+  });
+  dashboards.push(window);
+  const signIn = window.document.querySelector<HTMLAnchorElement>("a.student-signin");
+  expect(signIn?.href).toBe("https://school.example/lesson-quiz/?signin=1");
+  expect(signIn?.target).toBe("_top");
+  expect(window.document.querySelectorAll("#lesson-cards button")).toHaveLength(5);
+  (window.document.getElementById("statement-start") as HTMLButtonElement).click();
+  expect(window.document.getElementById("page-title")?.textContent).toBe("Personal Statement");
+  expect(window.document.querySelector("details.tutor summary")?.textContent).toBe("Ask for a hint");
+});
+
+it("keeps other phases and programs visible when one assessment is on a lesson card", async () => {
+  const fallPre = { testId: "SCI-CS", phase: "PRE", title: "Fall PRE", state: "open" };
+  const fallPost = { ...fallPre, phase: "POST", title: "Fall POST standalone" };
+  const teachingPre = { ...fallPre, title: "Teaching PRE standalone" };
+  const lesson = {
+    lessonId: "sci-cs@fixture",
+    title: "Fall science lesson",
+    status: "PUBLISHED",
+    pre: { ...fallPre, linked: true, submitted: false },
+  };
+  const { window, login } = openDashboard(program => {
+    if (!program) return { ...assigned, needProgram: true };
+    if (program === "fall") return { ...assigned, tests: [fallPre, fallPost], lessons: [lesson] };
+    return { ...assigned, programId: "teach", tests: [teachingPre], lessons: [] };
+  });
+
+  await login();
+
+  const grid = window.document.getElementById("lesson-grid")?.textContent;
+  expect(grid).toContain("Fall science lesson");
+  expect(grid).toContain("Fall POST standalone");
+  expect(grid).toContain("Teaching PRE standalone");
+  expect(grid).not.toContain("Fall PRE");
+  const teachingTitle = [...window.document.querySelectorAll("article h3")]
+    .find(heading => heading.textContent === "Teaching PRE standalone");
+  const start = teachingTitle?.closest("article")?.querySelector("button");
+  expect(start?.textContent).toBe("Start PRE");
+  start!.click();
+  const request = vi.mocked(window.fetch).mock.lastCall?.[1]?.body;
+  expect(JSON.parse(String(request))).toMatchObject({
+    action: "auth_and_load", programId: "teach", testId: "SCI-CS", phase: "PRE",
+  });
+  await vi.waitFor(() => {
+    expect(window.document.getElementById("quiz-loading")?.classList.contains("hidden")).toBe(true);
+  });
+});
+
+it("leaves sign-in visible when the primary cohort request fails", async () => {
+  const { window, login } = openDashboard(program => (
+    program ? { error: "service_unavailable" } : { ...assigned, needProgram: true }
+  ));
+
+  await login();
+
+  expect(window.document.getElementById("view-login")?.classList.contains("hidden")).toBe(false);
+  expect(window.document.getElementById("login-error")?.textContent).toContain("Could not load your assigned work");
+  expect(window.sessionStorage.getItem("hokulani-dashboard-session")).toBeNull();
+});
+
+it("refreshes saved work when the student returns from a lesson", async () => {
+  let title = "Original science lesson";
+  const { window, login } = openDashboard(() => ({
+    ...assigned,
+    programs: ["fall"],
+    tests: [],
+    lessons: [{ lessonId: "sci-cs@fixture", title, status: "PUBLISHED" }],
+  }));
+  await login();
+  expect(window.document.getElementById("lesson-grid")?.textContent).toContain(title);
+  title = "Updated science lesson";
+  window.sessionStorage.setItem("hokulani-dashboard-refresh", "1");
+
+  window.dispatchEvent(new window.document.defaultView!.Event("pageshow"));
+
+  await vi.waitFor(() => {
+    expect(window.document.getElementById("lesson-grid")?.textContent).toContain(title);
+    expect(window.sessionStorage.getItem("hokulani-dashboard-refresh")).toBeNull();
+  });
+});
+
+it("clears the previous learner's unsaved drafts on sign-out", async () => {
+  const { window, login } = openDashboard(() => ({ ...assigned, programs: ["fall"], tests: [], lessons: [] }));
+  await login();
+  window.sessionStorage.setItem("hokulani-draft:legacy", "{}");
+  window.sessionStorage.setItem('hokulani-draft:["learner","fall","sci-cs@fixture"]', "{}");
+  window.sessionStorage.setItem("other-application-setting", "keep");
+
+  (window as Window & { logout(): void }).logout();
+
+  expect(window.sessionStorage.getItem("hokulani-draft:legacy")).toBeNull();
+  expect(window.sessionStorage.getItem('hokulani-draft:["learner","fall","sci-cs@fixture"]')).toBeNull();
+  expect(window.sessionStorage.getItem("other-application-setting")).toBe("keep");
+});
+
+it("restores a lesson draft only for the signed-in learner and cohort", async () => {
+  const lessonId = "ment-interviews@2026-10";
+  const content = readFileSync("lessons/ment-interviews/content.json", "utf8");
+  const reading = readFileSync("lessons/ment-interviews/reading.html", "utf8");
+  const runner = readFileSync("lessons/runner.js", "utf8");
+  const draft = JSON.stringify({ coach: {}, topics: { start: { fields: { ready: "1" }, pres: [] } } });
+  async function readyChecked(username: string, programId: string) {
+    const window: Window = new JSDOM('<main id="app"></main><script>window.HOKU_LESSON = ' + JSON.stringify(lessonId)
+      + ';</script><script>' + runner + '</script>', {
+      url: "https://school.example/lesson-quiz/lessons/ment-interviews/",
+      runScripts: "dangerously",
+      beforeParse(window: Window) {
+        window.matchMedia = vi.fn(() => ({ matches: false }) as MediaQueryList);
+        window.sessionStorage.setItem("hokulani-lesson-session", JSON.stringify({
+          username, programId, lessonId, password: "fixture-only", api: "https://service.example/",
+        }));
+        window.sessionStorage.setItem("hokulani-draft:" + lessonId, draft);
+        window.sessionStorage.setItem("hokulani-draft:" + JSON.stringify(["learner", "fall", lessonId]), draft);
+        window.fetch = vi.fn(async url => {
+          if (String(url).endsWith("content.json")) return new Response(content);
+          if (String(url).endsWith("reading.html")) return new Response(reading);
+          return new Response("{}", { status: 404 });
+        });
+      },
+    }).window;
+    dashboards.push(window);
+    const ready = await vi.waitFor(() => {
+      const input = window.document.querySelector<HTMLInputElement>('input[name="ready"]');
+      expect(input).not.toBeNull();
+      return input!;
+    });
+    return ready.checked;
+  }
+
+  expect(await readyChecked("another", "fall")).toBe(false);
+  expect(await readyChecked("learner", "spring")).toBe(false);
+  expect(await readyChecked("learner", "fall")).toBe(true);
+});
+
+it("keeps the Correct column in the public sample empty", () => {
+  const sample = readFileSync("questions-data.csv", "utf8");
+  const [header, ...rows] = sample.trimEnd().split(/\r?\n/);
+  expect(header.endsWith(",Correct")).toBe(true);
+  expect(rows.length).toBeGreaterThan(0);
+  expect(rows.filter(row => !row.endsWith(",")).length).toBe(0);
+});

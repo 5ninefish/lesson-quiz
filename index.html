@@ -53,6 +53,10 @@ try {
   html.resume-dash #view-login { display: none !important; }
   html.resume-dash #portal { display: block !important; }
 
+  body.guest-learning { margin: 0; padding: 0; }
+  .guest-dashboard { display: block; border: 0; width: 100%; height: 100dvh; }
+  html.resume-dash #guest-learning { display: none; }
+
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -441,6 +445,10 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
 
 <!-- ── Views ───────────────────────────────────────────────────────────────── -->
 
+<div id="guest-learning" class="hidden">
+  <iframe class="guest-dashboard" title="Hōkūlani student dashboard" allow="language-model"></iframe>
+</div>
+
 <!-- VIEW: Login -->
 <div class="card" id="view-login">
   <h1>Student dashboard</h1>
@@ -451,6 +459,7 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
   <label for="password">Password</label>
   <input type="password" id="password" autocomplete="current-password">
   <button class="btn btn-primary" onclick="login()">Sign In</button>
+  <a href="./" style="margin-left:.75rem">Browse lessons</a>
 </div>
 
 <div id="portal" class="hidden">
@@ -557,7 +566,31 @@ let state = freshState();
 function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
 
 // ── View helpers ──────────────────────────────────────────────────────────────
+function pageSearch() {
+  try { return new URLSearchParams(window.location.search || ''); }
+  catch (e) { return new URLSearchParams(); }
+}
+
+function shouldShowGuest() {
+  const params = pageSearch();
+  return !['signin', 'program', 'test', 'lesson', 'phase'].some(key => params.has(key));
+}
+
+function showGuest() {
+  const guest = document.getElementById('guest-learning');
+  const frame = guest.querySelector('iframe');
+  document.documentElement.classList.remove('resume-dash');
+  document.body.classList.remove('signed-out');
+  document.body.classList.add('guest-learning');
+  document.getElementById('view-login').classList.add('hidden');
+  document.getElementById('portal').classList.add('hidden');
+  guest.classList.remove('hidden');
+  if (!frame.hasAttribute('src')) frame.src = './lessons/spring-2027/';
+}
+
 function show(id) {
+  document.body.classList.remove('guest-learning');
+  document.getElementById('guest-learning').classList.add('hidden');
   const signedOut = id === 'view-login';
   document.body.classList.toggle('signed-out', signedOut);
   document.getElementById('view-login').classList.toggle('hidden', !signedOut);
@@ -773,11 +806,11 @@ async function login() {
       btn.textContent = 'Sign In'; btn.disabled = false;
       return;
     }
+    if (r.ok !== true && r.error !== 'no_program') {
+      throw new Error('Assigned work unavailable');
+    }
     state.username = u;
     state.password = p;
-    try {
-      sessionStorage.setItem('hokulani-dashboard-session', JSON.stringify({ username: u, password: p }));
-    } catch (e) {}
     rememberPrograms(r);
     let memberships = state.programs.slice();
     if (!memberships.length && r.programId) memberships = [r.programId];
@@ -824,7 +857,9 @@ async function login() {
       await loadAssignedWork(memberships, true);
     }
   } catch (err) {
-    setError('login-error', 'Connection error. Please try again.');
+    document.documentElement.classList.remove('resume-dash');
+    show('view-login');
+    setError('login-error', 'Could not load your assigned work. Please try again.');
   }
   btn.textContent = 'Sign In'; btn.disabled = false;
 }
@@ -839,11 +874,18 @@ function logout() {
     sessionStorage.removeItem('hokulani-lesson-session');
     sessionStorage.removeItem('hokulani-staff-preview');
     sessionStorage.removeItem('hokulani-walkthrough-user');
+    sessionStorage.removeItem('hokulani-dashboard-refresh');
+    sessionStorage.removeItem('hokulani-star-ai-pending');
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const key = sessionStorage.key(i);
+      if (key && key.startsWith('hokulani-draft:')) sessionStorage.removeItem(key);
+    }
   } catch (e) {}
   state = freshState();
   document.getElementById('username').value = '';
   document.getElementById('password').value = '';
-  show('view-login');
+  if (shouldShowGuest()) showGuest();
+  else show('view-login');
 }
 
 // ── Lesson selector ────────────────────────────────────────────────────────────
@@ -887,6 +929,7 @@ function stampWork(pack, id) {
 }
 
 async function loadAssignedWork(ids, openPending) {
+  const dashboard = state;
   const cohorts = cohortIds(ids);
   if (cohorts.length > 1) {
     state.assignment = 'many';
@@ -901,15 +944,22 @@ async function loadAssignedWork(ids, openPending) {
   const lessons = [];
   const tests = [];
   const tries = {};
+  let loaded = false;
   for (let i = 0; i < order.length; i++) {
     const r = await api({ action: 'get_tries', username: state.username, password: state.password, programId: order[i] });
-    if (!r || r.error || r.needProgram) continue;
+    if (state !== dashboard) return;
+    if (!r || r.ok !== true || r.needProgram) {
+      if (order[i] === cohorts[0]) throw new Error('Assigned cohort unavailable');
+      continue;
+    }
+    loaded = true;
     rememberPrograms(r);
     const pack = stampWork(r, r.programId || order[i]);
     pack.lessons.forEach(function (lesson) { lessons.push(lesson); });
     pack.tests.forEach(function (test) { tests.push(test); });
     Object.assign(tries, r.allTries || {});
   }
+  if (order.length && !loaded) throw new Error('Assigned work unavailable');
   state.lessons = lessons;
   state.tests = tests;
   state.tryCounts = tries;
@@ -918,17 +968,76 @@ async function loadAssignedWork(ids, openPending) {
   state.workProgramId = '';
   state.assignment = (cohorts.length || lessons.length || tests.length) ? 'one' : 'none';
   await addBuiltDomainLessons();
+  if (state !== dashboard) return;
   showLessons();
   if (openPending) maybeOpenPending();
 }
 
 async function addBuiltDomainLessons() {
-  // Cohort ProgramLessons is the release gate. Built files stay closed until that cohort assigns them.
-  return;
+  if (window.HokuSpring && window.HokuSpring.isSpringProgram && window.HokuSpring.isSpringProgram(state.programId)) return;
+  if (state.assignment !== 'one') return;
+  const dashboard = state;
+  let catalog = null;
+  try {
+    const res = await fetch('lessons/mentoring/catalog.json', { cache: 'no-store' });
+    if (res.ok) catalog = await res.json();
+  } catch (e) {}
+  if (state !== dashboard || !catalog || !catalog.lessons) return;
+  const have = {};
+  (state.lessons || []).forEach(function (lesson) { have[lesson.lessonId] = true; });
+  for (let i = 0; i < catalog.lessons.length; i++) {
+    const item = catalog.lessons[i];
+    if (!item.built || have[item.lessonId]) continue;
+    const lesson = await localDomainLesson(item);
+    if (state !== dashboard) return;
+    state.lessons.push(lesson);
+    have[item.lessonId] = true;
+  }
+}
+
+async function localDomainLesson(item) {
+  let topics = [];
+  try {
+    const res = await fetch('lessons/' + item.slug + '/content.json', { cache: 'no-store' });
+    if (res.ok) {
+      const content = await res.json();
+      topics = (content.topics || []).map(function (topic) {
+        return { id: topic.id, title: topic.title, status: '', support: false };
+      });
+    }
+  } catch (e) {}
+  const unlinked = { linked: false, testId: '', phase: '', state: 'unlinked', tries: 0, maxTries: 0, submitted: false };
+  const phase = function (name) {
+    if (!item.linked || !item.assessmentId) return unlinked;
+    return { linked: true, testId: item.assessmentId, phase: name, state: 'not_assigned', tries: 0, maxTries: 0, submitted: false };
+  };
+  return {
+    lessonId: item.lessonId,
+    title: item.title,
+    version: '2026-10',
+    url: 'https://5ninefish.github.io/lesson-quiz/lessons/' + item.slug + '/',
+    status: item.linked ? 'PUBLISHED' : 'UNLINKED',
+    sort: 100,
+    availability: 'open',
+    requirePre: false,
+    programId: state.programId || '',
+    local: true,
+    pre: phase('PRE'),
+    post: phase('POST'),
+    progress: { done: 0, total: topics.length, resumeTopic: topics[0] ? topics[0].id : 'start' },
+    topics: topics,
+  };
 }
 
 function showLessons() {
   setError('lesson-select-error', '');
+  if (state.username && state.password) {
+    try {
+      sessionStorage.setItem('hokulani-dashboard-session', JSON.stringify({
+        username: state.username, password: state.password,
+      }));
+    } catch (e) {}
+  }
   renderLessonGrid();
   show('view-lessons');
   saveDashboardView();
@@ -1011,7 +1120,9 @@ function maybeOpenPending() {
   state.pendingLesson = '';
   state.pendingTest = '';
   if (pendingLesson && !pending) {
-    const lesson = (state.lessons || []).find(function (item) { return lessonMatches(item, pendingLesson); });
+    const lesson = (state.lessons || []).find(function (item) {
+      return (!state.requestedProgram || item.programId === state.requestedProgram) && lessonMatches(item, pendingLesson);
+    });
     if (!lesson) {
       setError('lesson-select-error', 'That lesson is not in your assigned cohort.');
       return;
@@ -1022,7 +1133,9 @@ function maybeOpenPending() {
   if (!pending) return;
   const want = phaseOf(state.pendingPhase);
   const specified = state.pendingPhaseSpecified;
-  const matches = (state.tests || []).filter(function (t) { return sameTest(t, pending); });
+  const matches = (state.tests || []).filter(function (t) {
+    return (!state.requestedProgram || t.programId === state.requestedProgram) && sameTest(t, pending);
+  });
   let hit = matches.find(function (t) { return phaseOf(t.phase) === want; });
   if (!hit && !specified && matches.length === 1) hit = matches[0];
   if (!hit) {
@@ -1047,13 +1160,18 @@ function assessmentLabel(card) {
   return card.tries + '/' + (card.maxTries || 0);
 }
 
+function sameAssessment(left, right) {
+  return left.testId === right.testId
+    && phaseOf(left.phase) === phaseOf(right.phase)
+    && (left.programId || state.programId) === (right.programId || state.programId);
+}
+
 function coveredByLesson(test) {
-  const phase = phaseOf(test.phase);
   return (state.lessons || []).some(function (lesson) {
-    const pre = lesson.pre || {};
-    const post = lesson.post || {};
-    return (pre.linked && pre.state !== 'not_assigned' && pre.testId === test.testId)
-      || (post.linked && post.state !== 'not_assigned' && post.testId === test.testId);
+    return [lesson.pre, lesson.post].some(function (card) {
+      return card && card.linked && card.state !== 'not_assigned'
+        && sameAssessment(card, test);
+    });
   });
 }
 
@@ -1074,6 +1192,7 @@ function openTeachingLesson(lesson) {
       lessonId: lesson.lessonId,
       api: API_URL,
     }));
+    sessionStorage.setItem('hokulani-dashboard-refresh', '1');
   } catch (e) {}
   const href = window.HokuDash ? window.HokuDash.activityHref(lesson.url, !!state.staffPreview) : lesson.url;
   location.href = href;
@@ -1181,7 +1300,7 @@ function phaseText(card) {
   if (phaseSatisfied(card)) return 'Submitted';
   if (card.state === 'upcoming') {
     const match = (state.tests || []).find(function (test) {
-      return test.testId === card.testId && phaseOf(test.phase) === phaseOf(card.phase);
+      return sameAssessment(test, card);
     });
     if (match && match.openAt) {
       const when = new Date(match.openAt);
@@ -1355,15 +1474,8 @@ function assessmentCard(test, index, sectionName) {
     ? 'LAB'
     : String(sectionName || 'ASSESSMENT').toUpperCase();
   const phase = phaseOf(test.phase);
-  const statusText = phaseText({
-    linked: true,
-    state: test.state,
-    tries: test.tries,
-    maxTries: test.maxTries,
-    submitted: test.submitted === true,
-    testId: test.testId,
-    phase: phase,
-  });
+  const assessment = Object.assign({}, test, { linked: true, phase: phase });
+  const statusText = phaseText(assessment);
   top.append(idx, tag(statusText, test.state === 'unavailable' || test.state === 'locked'));
   const title = document.createElement('h3');
   title.textContent = test.title || LESSON_NAMES[test.lesson] || test.testId;
@@ -1376,15 +1488,7 @@ function assessmentCard(test, index, sectionName) {
   card.append(top, title, blurb);
   const phases = document.createElement('div');
   phases.className = 'hk-phase';
-  appendPhase(phases, phase === 'SINGLE' ? 'TEST' : phase, {
-    linked: true,
-    state: test.state,
-    tries: test.tries,
-    maxTries: test.maxTries,
-    submitted: test.submitted === true,
-    testId: test.testId,
-    phase: phase,
-  });
+  appendPhase(phases, phase === 'SINGLE' ? 'TEST' : phase, assessment);
   card.appendChild(phases);
   if (media) {
     const lab = document.createElement('a');
@@ -1862,9 +1966,9 @@ async function submitQuiz(force = false) {
 
     state.tryCounts[state.currentLesson] = r.attempt;
     if (state.tests) {
-      const phase = phaseOf(state.currentPhase);
+      const assessment = { testId: state.currentTestId, phase: state.currentPhase, programId: state.workProgramId };
       state.tests = state.tests.map(t => {
-        if (t.testId === state.currentTestId && phaseOf(t.phase) === phase) {
+        if (sameAssessment(t, assessment)) {
           return Object.assign({}, t, { tries: r.attempt, state: (r.attempt >= (r.maxTries || t.maxTries) ? 'done' : t.state) });
         }
         return t;
@@ -1898,6 +2002,7 @@ function showSubmitted(r) {
 
 // ── Back to lessons ────────────────────────────────────────────────────────────
 async function backToLessons() {
+  const dashboard = state;
   stopTimer();
   state.currentLesson = null;
   state.questions = [];
@@ -1905,8 +2010,13 @@ async function backToLessons() {
   show('view-lessons');
   try {
     await loadAssignedWork(state.programs.length ? state.programs : (state.programId ? [state.programId] : []), false);
-  } catch (e) {}
-  renderLessonGrid();
+    try { sessionStorage.removeItem('hokulani-dashboard-refresh'); } catch (e) {}
+  } catch (e) {
+    if (state === dashboard) {
+      setError('lesson-select-error', 'Could not refresh your assigned work. Showing the last loaded view.');
+    }
+  }
+  if (state === dashboard) renderLessonGrid();
 }
 
 // ── Timer ──────────────────────────────────────────────────────────────────────
@@ -1945,29 +2055,20 @@ document.getElementById('username').addEventListener('keydown', e => {
   if (e.key === 'Enter') document.getElementById('password').focus();
 });
 
+if (shouldShowGuest()) showGuest();
+
 (async function resumeDashboard() {
-  const demoPromise = detectWalkthroughDemo();
   try {
-    if (new URLSearchParams(location.search).get('staffPreview') === '1') return;
+    if (pageSearch().get('staffPreview') === '1') return;
   } catch (e) {}
-  const demo = await demoPromise;
-  if (demo) {
-    let walkUser = '';
-    try { walkUser = sessionStorage.getItem('hokulani-walkthrough-user') || ''; } catch (e) { walkUser = ''; }
-    if (walkUser) {
-      document.body.classList.remove('signed-out');
-      document.getElementById('view-login').classList.add('hidden');
-      document.getElementById('portal').classList.remove('hidden');
-      resumeWalkthrough(walkUser);
-    } else {
-      document.documentElement.classList.remove('resume-dash');
-    }
-    return;
-  }
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('hokulani-dashboard-session') || 'null'); }
   catch (e) { saved = null; }
-  if (!saved || !saved.username || !saved.password) return;
+  if (!saved || !saved.username || !saved.password) {
+    if (shouldShowGuest()) showGuest();
+    else show('view-login');
+    return;
+  }
   const user = document.getElementById('username');
   const pass = document.getElementById('password');
   if (!user || !pass) return;
@@ -1979,11 +2080,15 @@ document.getElementById('username').addEventListener('keydown', e => {
   document.getElementById('view-login').classList.add('hidden');
   document.getElementById('portal').classList.remove('hidden');
   if (restoreDashboardView()) return;
-  state.assignment = 'one';
-  state.section = 'home';
-  showLessons();
   login();
 })();
+
+window.addEventListener('pageshow', function () {
+  if (!state.username || document.getElementById('view-lessons').classList.contains('hidden')) return;
+  let needsRefresh = false;
+  try { needsRefresh = sessionStorage.getItem('hokulani-dashboard-refresh') === '1'; } catch (e) {}
+  if (needsRefresh) backToLessons();
+});
 </script>
 
 <footer id="app-footer" style="display:none">
