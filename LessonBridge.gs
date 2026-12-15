@@ -38,7 +38,53 @@ const TEACHING_PACKAGES = [
     ['start', 'Start'], ['ancestral', 'Ancestral'], ['work', 'The work'], ['kilo', 'Kilo'],
     ['admire', 'A scientist I admire'], ['traits', 'Traits'], ['goals', 'Goals'], ['wrap', 'Wrap'],
   ]),
+  springPack_('spring-goal-setting@2027', 'Goal Setting (Hōkūlani Mindset)', '', '', '01', [
+    ['mindset', 'Mindset'], ['values', 'Four values'], ['colors', 'My colors'], ['goal', 'One goal'], ['profile', 'Hōkū Profile'],
+  ]),
+  springPack_('spring-college-app@2027', 'College Application and Resume Building', 'COL-APP', 'COL-APP', '03', [
+    ['section', 'One application section'], ['bullet', 'One résumé bullet'], ['ai', 'Judge a draft'],
+  ]),
+  springPack_('spring-personal-statement@2027', 'Personal Statement', 'COL-PS', 'COL-PS', '04', [
+    ['outline', 'Six-box outline'], ['draft', 'Draft'],
+  ]),
+  springPack_('spring-internship-intro@2027', 'Intro to the Hōkūlani Internship', '', '', '06', [
+    ['wblo', 'WBLO'], ['difference', 'Not the same as a job'], ['toolkit', 'Toolkit'], ['log', 'Daily log'], ['colors', 'Three skills'],
+  ]),
+  springPack_('spring-ways-to-pay@2027', 'Ways to Pay for College', 'COL-PAY', 'COL-PAY', '07', [
+    ['grant', 'Grants and loans'], ['rule', 'When free money has a rule'], ['scholarship', 'One scholarship'], ['work', 'Work-study'], ['check', 'Check a claim'],
+  ]),
+  springPack_('spring-needs-team@2027', 'Internship Project, Needs, and Team', '', '', '09', [
+    ['questions', 'Three mentor questions'], ['readiness', 'Readiness'], ['project', 'What the final project is for'],
+  ]),
+  springPack_('spring-presentation@2027', 'Presentation Content and Formats', '', '', '10', [
+    ['permission', 'Permission'], ['shots', 'Three-minute shot list'],
+  ]),
+  springPack_('spring-required-forms@2027', 'Required Forms', '', '', '11', [
+    ['log', 'One fictional log row'], ['consent', 'Consent'],
+  ]),
+  springPack_('spring-stem-culture@2027', 'STEM in Native Hawaiian Culture', '', '', '13', [
+    ['science', 'Science'], ['technology', 'Technology'], ['engineering', 'Engineering'], ['math', 'Mathematics'], ['sort', 'Sort four loʻi notes'], ['reject', 'Reject a weak note'],
+  ]),
+  springPack_('spring-stem-prereq@2027', 'STEM Prerequisites and Course Planning', 'COL-PRE', 'COL-PRE', '14', [
+    ['catalog', 'Catalog and general education'], ['week', 'Mock week'],
+  ]),
+  springPack_('spring-stem-career@2027', 'STEM Career Development at College', 'COL-CAREER', 'COL-CAREER', '15', [
+    ['qualification', 'One qualification'], ['benefit', 'Benefit and cost'], ['types', 'Four types'], ['aid', 'Where to check aid'],
+  ]),
+  springPack_('spring-student-services@2027', 'Campus Student Services', 'COL-SERV', 'COL-SERV', '16', [
+    ['services', 'Five services'], ['campus', 'Your campus sheet'],
+  ]),
+  springPack_('spring-early-college@2027', 'Early College and Dual Enrollment', 'COL-EARLY', 'COL-EARLY', '17', [
+    ['definition', 'Dual credit'], ['programs', 'Three programs'], ['form', 'Which form'], ['question', 'One counselor question'],
+  ]),
 ];
+
+function springPack_(lessonId, title, preTestId, postTestId, packId, topics) {
+  const pack = package_(lessonId, title, 'PUBLISHED', preTestId, postTestId, 'spring-2027/pack', topics);
+  pack.version = '2027-staff';
+  pack.url = 'https://5ninefish.github.io/lesson-quiz/lessons/spring-2027/pack.html?id=' + packId;
+  return pack;
+}
 
 function package_(lessonId, title, status, preTestId, postTestId, slug, topics) {
   return {
@@ -501,7 +547,15 @@ function judgeTeaching_(lessonId, topicId, evidence) {
   if (lessonId === 'ment-interviews@2026-10') return judgeInterviews_(topicId, clean);
   if (lessonId === 'ment-card-sort@2026-10') return judgeCardSort_(topicId, clean);
   if (lessonId === 'ment-scientist@2026-10') return judgeScientist_(topicId, clean);
+  if (String(lessonId || '').indexOf('spring-') === 0) return judgeSpringPack_(topicId, clean);
   return { status: 'invalid', reason: 'unknown_lesson' };
+}
+
+function judgeSpringPack_(topicId, evidence) {
+  if (!topicId) return { status: 'invalid', reason: 'topic' };
+  const text = sentence_(evidence && (evidence.text || evidence.answer || ''));
+  if (!text) return { status: 'invalid', reason: 'text' };
+  return { status: 'met', reason: '' };
 }
 
 function readyOnly_(evidence) {

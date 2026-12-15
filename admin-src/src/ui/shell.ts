@@ -211,7 +211,11 @@ function renderRoster(
     nameCell.append(nameBtn);
     tr.append(nameCell);
     const membership = snap.programStudents.find((row) => row.programId === programId && row.username === s.username && row.active);
-    const knownSections = [...new Set(snap.programStudents.filter((row) => row.programId === programId && row.sectionId).map((row) => row.sectionId as string))].sort();
+    const springSections = usesSpringSchedule(programId) ? ["2027-02-10", "2027-02-11"] : [];
+    const knownSections = [...new Set([
+      ...springSections,
+      ...snap.programStudents.filter((row) => row.programId === programId && row.sectionId).map((row) => row.sectionId as string),
+    ])].sort();
     const sectionPick = el("select", { "aria-label": `Section for ${s.username}` }) as HTMLSelectElement;
     sectionPick.append(new Option("Unassigned", ""));
     for (const id of knownSections) sectionPick.append(new Option(id, id));
@@ -231,6 +235,9 @@ function renderRoster(
     };
     const sectionCell = el("td");
     sectionCell.append(sectionPick, named, addName);
+    if (usesSpringSchedule(programId) && membership && !membership.sectionId) {
+      sectionCell.append(el("span", { class: "hk-warning" }, " No section"));
+    }
     tr.append(sectionCell);
     const lessonsBtn = el("button", { type: "button" }, "Lessons");
     const lessonsCell = el("td");
@@ -740,6 +747,20 @@ function renderMain(opts: ShellOpts): void {
         scoreCell,
         el("td", {}, r.timestamp || "—"),
         el("td", {}, String(r.completeCount)),
+        el("td", {}, r.cycle == null ? "—" : String(r.cycle)),
+      );
+      tb.append(tr);
+    }
+    for (const r of snap.results) {
+      if (r.status !== "unscored" || !r.testId) continue;
+      const tr = el("tr");
+      tr.dataset.search = [r.username, r.testId, "unscored"].join(" ").toLowerCase();
+      tr.append(
+        el("td", {}, r.username),
+        el("td", {}, phaseOf(r.phase) === "SINGLE" ? TEST_TITLES[r.testId] : `${TEST_TITLES[r.testId]} (${phaseOf(r.phase)})`),
+        el("td", {}, "Unscored"),
+        el("td", {}, r.timestamp || "—"),
+        el("td", {}, "1"),
         el("td", {}, r.cycle == null ? "—" : String(r.cycle)),
       );
       tb.append(tr);

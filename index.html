@@ -1301,6 +1301,7 @@ function preGateClosed(lesson) {
 }
 
 function phaseText(card) {
+  if (card && card.state === 'needs_section') return 'Needs a section';
   if (card && card.state === 'no_assessment') return 'No assessment';
   if (!card || card.linked === false || card.state === 'unlinked') return 'Not connected';
   if (card.state === 'not_assigned') return 'Not assigned';

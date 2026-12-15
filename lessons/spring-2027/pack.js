@@ -11,8 +11,63 @@ function load() {
   catch (e) { return {}; }
 }
 
+const LESSON_ID = {
+  "01": "spring-goal-setting@2027",
+  "03": "spring-college-app@2027",
+  "04": "spring-personal-statement@2027",
+  "06": "spring-internship-intro@2027",
+  "07": "spring-ways-to-pay@2027",
+  "09": "spring-needs-team@2027",
+  "10": "spring-presentation@2027",
+  "11": "spring-required-forms@2027",
+  "13": "spring-stem-culture@2027",
+  "14": "spring-stem-prereq@2027",
+  "15": "spring-stem-career@2027",
+  "16": "spring-student-services@2027",
+  "17": "spring-early-college@2027",
+};
+
 function save(state) {
   localStorage.setItem(key, JSON.stringify(state));
+}
+
+function readSession() {
+  try { return JSON.parse(sessionStorage.getItem("hokulani-lesson-session") || "null"); }
+  catch (e) { return null; }
+}
+
+function recordTopic(topicId, value) {
+  const session = readSession();
+  const lessonId = LESSON_ID[id] || "";
+  if (session && session.staff && lessonId) {
+    return import("./staff-preview.mjs").then(function (mod) {
+      const token = mod.readToken();
+      if (!token) return { ok: false, error: "sign_in" };
+      return mod.savePractice(token, "topic", "topic|" + lessonId + "|" + topicId, "met", "").then(function (saved) {
+        return saved && saved.ok ? { ok: true, where: "staff" } : { ok: false, error: "not_allowed" };
+      });
+    });
+  }
+  if (session && session.api && session.username && lessonId && !session.staff) {
+    return fetch(session.api, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "lesson_progress",
+        username: session.username,
+        password: session.password,
+        programId: session.programId,
+        lessonId: lessonId,
+        topicId: topicId,
+        mode: "attempt",
+        evidence: { text: value },
+      }),
+      redirect: "follow",
+    }).then(function (res) { return res.json(); }).then(function (body) {
+      if (body && body.ok && body.status === "met") return { ok: true, where: "service" };
+      return { ok: false, error: (body && (body.reason || body.error)) || "not_saved" };
+    }).catch(function () { return { ok: false, error: "connection" }; });
+  }
+  return Promise.resolve({ ok: false, error: "browser" });
 }
 
 function el(tag, attrs, text) {
@@ -70,9 +125,20 @@ if (!pack) {
       }
       state[topic.id] = value;
       save(state);
-      note.textContent = "Saved on this browser.";
-      const done = pack.topics.filter(function (item) { return state[item.id] && String(state[item.id]).trim(); }).length;
-      document.getElementById("progress").textContent = done + " of " + pack.topics.length + " saved on this browser.";
+      note.textContent = "Saving…";
+      recordTopic(topic.id, value).then(function (saved) {
+        if (saved.ok && saved.where === "service") note.textContent = "Saved.";
+        else if (saved.ok && saved.where === "staff") note.textContent = "Saved for staff practice.";
+        else if (saved.error === "not_released") note.textContent = "This lesson is not open yet. The draft stays on this browser.";
+        else if (saved.error === "text") note.textContent = "Write a full answer, then save.";
+        else if (saved.error === "browser") note.textContent = "Saved on this browser. Sign in to record it for your instructor.";
+        else note.textContent = "Not recorded yet. The draft stays on this browser.";
+        const done = pack.topics.filter(function (item) { return state[item.id] && String(state[item.id]).trim(); }).length;
+        const progress = document.getElementById("progress");
+        progress.textContent = saved.where === "service"
+          ? done + " of " + pack.topics.length + " saved."
+          : done + " of " + pack.topics.length + " on this browser.";
+      });
     });
     card.append(button, note);
     rootEl.appendChild(card);

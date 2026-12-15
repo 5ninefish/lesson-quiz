@@ -509,8 +509,31 @@ function getReleaseForContext_(ss, testId, programId, phase, username) {
   rel.sectionId = sectionId;
   applyWindow_(rel, findOverride_(ss, programId, testId, phase, 'SECTION', sectionId), 'section');
   applyWindow_(rel, findOverride_(ss, programId, testId, phase, 'STUDENT', username), 'student');
+  // Lessons 16 and 17 POST on Feb 10 or Feb 11, by the section staff assign.
+  // A cohort-wide Feb 10 date must not open an unassigned student.
+  if (SECTION_POSTS[resolveTestId_(testId)] && normalizePhase_(phase) === 'POST') {
+    rel.sectionGated = true;
+    const known = SECTION_POST_OPEN[sectionId];
+    if (!sectionId || !known) {
+      if (!(rel.windowSource === 'section' || rel.windowSource === 'student') || !rel.openAt) {
+        rel.needsSection = true;
+        rel.openAt = null;
+        rel.windowSource = 'section';
+      }
+    } else if (rel.windowSource !== 'student') {
+      rel.openAt = parseSheetDate_(known);
+      rel.windowSource = 'section';
+      rel.needsSection = false;
+    }
+  }
   return rel;
 }
+
+var SECTION_POSTS = { 'COL-SERV': true, 'COL-EARLY': true };
+var SECTION_POST_OPEN = {
+  '2027-02-10': '2027-02-10T10:00:00-10:00',
+  '2027-02-11': '2027-02-11T10:00:00-10:00',
+};
 
 function releaseIso_(value) {
   return value ? value.toISOString() : '';
@@ -764,7 +787,7 @@ function cycleSitsForContext_(ss, username, testId, cycle, programId, student, p
     if (!sameProgramAttempt_(data[i][11], programId)) continue;
     if (normalizePhase_(data[i][12]) !== wantPhase) continue;
     const status = String(data[i][9] || '').trim();
-    if (status === 'done' || status === 'submitted' || status === 'time_expired') n++;
+    if (status === 'done' || status === 'submitted' || status === 'time_expired' || status === 'unscored') n++;
   }
   return n;
 }
@@ -949,7 +972,7 @@ function submit(username, password, testId, answers, clientSubmissionId, program
     const badChoices = invalidChoices_(questions, answers || {});
     if (badChoices.length) return { error: 'invalid_choice' };
 
-    const status = expired ? 'time_expired' : 'submitted';
+    const status = expired ? 'time_expired' : (keysPending_(inFlight.correctSnapshot) ? 'unscored' : 'submitted');
     const result = finalizeAttempt_(ss, inFlight, answers, status, now);
     if (result && result.error) return result;
     const studentNow = reloadStudent_(ss, username, password) || student;
@@ -1154,6 +1177,7 @@ function buildTestsPayload_(ss, student, programId) {
       state = 'open';
     }
     if (tries >= maxTries) state = 'done';
+    if (rel.needsSection) state = 'needs_section';
     const meta = TEST_META[testId] || {};
     const loaded = loadQuestions(ss, testId);
     if (loaded.error === 'no_questions_found' || loaded.error === 'bad_question_bank') state = 'unavailable';
@@ -1166,7 +1190,8 @@ function buildTestsPayload_(ss, student, programId) {
       state: state,
       tries: tries,
       maxTries: maxTries,
-      openAt: rel.openAt ? rel.openAt.toISOString() : '',
+      openAt: rel.needsSection ? '' : (rel.openAt ? rel.openAt.toISOString() : ''),
+      needsSection: !!rel.needsSection,
       dueAt: rel.dueAt ? rel.dueAt.toISOString() : '',
       closeAt: rel.closeAt ? rel.closeAt.toISOString() : '',
       pastDue: releasePastDue_(rel, now),
@@ -1318,7 +1343,19 @@ function correctSnapshotFrom_(corrects) {
   return (corrects || []).map(function (c) { return String(c || '').trim().toUpperCase(); }).join('|');
 }
 
+function keysPending_(correctSnapshot) {
+  const keys = String(correctSnapshot == null ? '' : correctSnapshot).split('|');
+  for (let i = 0; i < keys.length; i++) {
+    if (String(keys[i] || '').trim()) return false;
+  }
+  return true;
+}
+
 function grade_(answers, questions, correctSnapshot) {
+  const total = (questions || []).length;
+  if (keysPending_(correctSnapshot)) {
+    return { score: null, total: total, graded: [], pendingKey: true };
+  }
   const keys = String(correctSnapshot || '').split('|');
   const graded = [];
   let score = 0;
@@ -1329,7 +1366,7 @@ function grade_(answers, questions, correctSnapshot) {
     if (isRight) score++;
     graded.push({ qNum: q.num, given: given, isRight: isRight, correct: correct });
   });
-  return { score: score, total: (questions || []).length, graded: graded };
+  return { score: score, total: total, graded: graded, pendingKey: false };
 }
 
 // ─── RELEASES ────────────────────────────────────────────────────────────────
@@ -1369,6 +1406,7 @@ function getRelease_(ss, testId) {
 }
 
 function releaseAllowsStart_(rel, now) {
+  if (rel && rel.needsSection) return false;
   if (!rel || rel.missing) return true;
   if (rel.windowSource === 'section' || rel.windowSource === 'student') {
     if (!rel.openAt) return false;
@@ -2519,7 +2557,7 @@ function finalizeAttempt_(ss, inFlight, answers, status, now) {
   put(layout.username, inFlight.username);
   put(layout.testId, inFlight.testId);
   put(layout.lifetime, lifetimeSeq);
-  put(layout.score, graded.score + '/' + graded.total);
+  put(layout.score, graded.pendingKey ? 'unscored' : (graded.score + '/' + graded.total));
   const cap = layout.answerCap > 0 ? layout.answerCap : 14;
   for (let a = 0; a < answerValues.length && a < cap; a++) put(layout.answerStart + a, answerValues[a]);
   put(layout.cycle, inFlight.cycle);
@@ -2569,9 +2607,10 @@ function findResultsBySubmissionId_(ss, submissionId) {
     if (cellId !== String(submissionId)) continue;
     if (cellId.toLowerCase() === 'submissionid') continue;
     const scoreRaw = String(layout.score >= 0 ? data[i][layout.score] : '');
+    const pendingScore = scoreRaw.trim().toLowerCase() === 'unscored';
     const parts = scoreRaw.split('/');
-    const scoreNum = Number(parts[0]) || 0;
-    const total = Number(parts[1]) || 0;
+    const scoreNum = pendingScore ? null : (Number(parts[0]) || 0);
+    const total = pendingScore ? 0 : (Number(parts[1]) || 0);
     let answers = [];
     if (layout.answersJson >= 0 && String(data[i][layout.answersJson] || '').trim().charAt(0) === '[') {
       try { answers = JSON.parse(data[i][layout.answersJson]); } catch (e) { answers = []; }
