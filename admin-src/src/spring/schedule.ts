@@ -2,8 +2,8 @@ import type { TestId } from "../ids";
 import type { PublishedLesson } from "../teaching";
 
 export const WALKTHROUGH_PROGRAM_ID = "spring-2027-walkthrough";
-/** Production Spring cohort id. The workbook row must use this id. */
-export const SPRING_PROGRAM_ID = "spring-2027";
+/** Production Spring cohort. Name is Tier 2 Spring 2027. */
+export const SPRING_PROGRAM_ID = "tier-2-spring-2027";
 
 export function usesSpringSchedule(programId: string): boolean {
   return programId === SPRING_PROGRAM_ID || programId === WALKTHROUGH_PROGRAM_ID;

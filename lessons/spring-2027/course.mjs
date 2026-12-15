@@ -2,7 +2,7 @@
 // Assessment ids point at the existing staff forms. This file has no items and no keys.
 
 export const PREVIEW_STORAGE_KEY = "hokulani-staff-preview";
-export const SPRING_PROGRAM_ID = "spring-2027";
+export const SPRING_PROGRAM_ID = "tier-2-spring-2027";
 
 export function isSpringProgram(programId) {
   return String(programId || "").trim().toLowerCase() === SPRING_PROGRAM_ID;
