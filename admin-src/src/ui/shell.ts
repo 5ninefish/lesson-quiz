@@ -30,7 +30,9 @@ export type Screen =
   | "results"
   | "missing"
   | "health"
-  | "lessons";
+  | "lessons"
+  | "jan16"
+  | "people";
 
 export type ShellOpts = {
   snap: DashboardSnapshot | null;
@@ -67,6 +69,8 @@ export type ShellOpts = {
   onPreviewStudent?: () => void;
   onSpringWalkthrough?: () => void;
   onResetWalkthrough?: () => void;
+  onOpenStudentSite?: () => void;
+  onRenderKickoff?: (main: HTMLElement, screen: Screen) => void;
 };
 
 let onSearchCb: (q: string) => void = () => {};
@@ -93,6 +97,8 @@ let onRegisterLessonsCb: () => void = () => {};
 let onPreviewStudentCb: () => void = () => {};
 let onSpringWalkthroughCb: () => void = () => {};
 let onResetWalkthroughCb: () => void = () => {};
+let onOpenStudentSiteCb: () => void = () => {};
+let onRenderKickoffCb: (main: HTMLElement, screen: Screen) => void = () => {};
 let chromeReady = false;
 let rosterPage = 1;
 let rosterQuery = "";
@@ -326,10 +332,6 @@ function mountChrome(): void {
   demo.onclick = () => onDemoCb();
   const walkthrough = el("button", { type: "button", id: "btn-spring-walkthrough", class: "primary" }, "Spring walkthrough");
   walkthrough.onclick = () => onSpringWalkthroughCb();
-  const kickoff = el("button", { type: "button", id: "btn-jan16-kickoff" }, "Jan 16 kickoff");
-  kickoff.onclick = () => {
-    window.location.href = "kickoff.html";
-  };
   const signin = el("button", { type: "button", class: "primary", id: "btn-signin" }, "Sign in with UH Google");
   signin.onclick = () => onSignInCb();
   const refresh = el("button", { type: "button", id: "btn-refresh" }, "Refresh");
@@ -340,7 +342,9 @@ function mountChrome(): void {
   edit.onclick = () => onEnableEditingCb();
   const previewStudent = el("button", { type: "button", id: "btn-preview-student" }, "Preview as student");
   previewStudent.onclick = () => onPreviewStudentCb();
-  ops.append(cheat, walkthrough, kickoff, demo, previewStudent, signin, refresh, edit, signout);
+  const studentSite = el("button", { type: "button", id: "btn-student-site" }, "Student site");
+  studentSite.onclick = () => onOpenStudentSiteCb();
+  ops.append(cheat, walkthrough, demo, previewStudent, studentSite, signin, refresh, edit, signout);
   header.append(brandRow, ops);
   app.append(header);
 
@@ -353,8 +357,10 @@ function mountChrome(): void {
     ["programs", "Programs"],
     ["overview", "Overview"],
     ["roster", "Roster"],
+    ["jan16", "Jan 16"],
     ["lessons", "Lessons & tests"],
     ["releases", "Releases"],
+    ["people", "People"],
     ["attempts", "Attempts"],
     ["results", "Results"],
     ["missing", "Missing work"],
@@ -535,6 +541,10 @@ function renderMain(opts: ShellOpts): void {
       () => onNavCb("programs"),
       (plan) => onLaunchCb(plan),
     );
+  } else if (opts.screen === "jan16") {
+    onRenderKickoffCb(main, "jan16");
+  } else if (opts.screen === "people") {
+    onRenderKickoffCb(main, "people");
   } else if (opts.screen === "lessons") {
     renderLessons(
       main,
@@ -545,6 +555,7 @@ function renderMain(opts: ShellOpts): void {
       () => onRegisterLessonsCb(),
     );
   } else if (opts.screen === "releases") {
+    onRenderKickoffCb(main, "releases");
     renderReleases(
       main,
       snap,
@@ -682,6 +693,7 @@ function renderMain(opts: ShellOpts): void {
     wrap.append(t);
     main.append(wrap);
   } else if (opts.screen === "missing") {
+    onRenderKickoffCb(main, "missing");
     const program = opts.snap.programs.find((p) => p.programId === opts.selectedProgramId);
     renderMissing(main, snap, opts.selectedProgramId || PROGRAM.legacyDefaultProgramId, program?.programName || PROGRAM.title);
   } else {
@@ -734,6 +746,8 @@ export function renderShell(opts: ShellOpts): void {
   onPreviewStudentCb = opts.onPreviewStudent || (() => {});
   onSpringWalkthroughCb = opts.onSpringWalkthrough || (() => {});
   onResetWalkthroughCb = opts.onResetWalkthrough || (() => {});
+  onOpenStudentSiteCb = opts.onOpenStudentSite || (() => {});
+  onRenderKickoffCb = opts.onRenderKickoff || (() => {});
 
   if (!chromeReady || !document.getElementById("instructor-search")) mountChrome();
 

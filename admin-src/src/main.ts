@@ -1,4 +1,5 @@
 import "./style.css";
+import "./kickoff/kickoff.css";
 import { PROGRAM } from "./config";
 import { clearAccessToken, initTokenClient, oauthConfigured, waitForGoogleSignIn } from "./auth/google-token";
 import { loadRawWorkbook, loadWorkbookMeta } from "./google/sheets-client";
@@ -23,6 +24,8 @@ import { clearStaySignedIn } from "./ui/relogin-warning";
 import { PREVIEW_STORAGE_KEY, buildStaffPreview } from "../../lessons/spring-2027/course.mjs";
 import { WALKTHROUGH_PROGRAM_ID, applySpringWalkthrough, applyWalkthroughRecords, type WalkthroughAttemptRecord } from "./spring/walkthrough";
 import { observedWorkbook } from "./fixtures/observed";
+import { renderKickoffMain } from "./kickoff/render";
+import { initialState, preIds, reduce, type Action, type KickoffState } from "./kickoff/model";
 
 let screen: Screen = "programs";
 let snap: DashboardSnapshot | null = null;
@@ -34,6 +37,7 @@ let selectedProgramId: string = PROGRAM.legacyDefaultProgramId;
 let wizard: WizardState | null = null;
 let query = "";
 let walkthroughMode = false;
+let kickoffState: KickoffState = initialState("instructor");
 let banner: { kind: "ok" | "warn" | "err"; text: string } | null = {
   kind: "warn",
   text: "Sign in with UH Google to read the live student workbook, or open Spring walkthrough for tomorrow's synthetic staff session.",
@@ -54,6 +58,7 @@ function paint(): void {
     onNav: (s) => {
       if (s === "wizard" && !wizard) wizard = emptyWizard();
       screen = s;
+      prepareKickoffNav(s);
       if (walkthroughMode) {
         void reloadWalkthrough();
         return;
@@ -103,23 +108,17 @@ function paint(): void {
       paint();
     },
     onPreviewStudent: () => {
-      if (!snap || !selectedProgramId) {
-        banner = { kind: "warn", text: "Choose a cohort before opening the student preview." };
-        paint();
+      if (walkthroughMode) {
+        applyKickoff({ type: "enterPreview" });
         return;
       }
-      const program = snap.programs.find((item) => item.programId === selectedProgramId);
-      const payload = buildStaffPreview({
-        programId: selectedProgramId,
-        programName: program?.programName || selectedProgramId,
-        programLessons: snap.programLessons,
-        programTests: snap.programTests,
-        now: new Date().toISOString(),
-      });
-      sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(payload));
-      const url = new URL("../index.html", window.location.href);
-      url.searchParams.set("staffPreview", "1");
-      window.open(url.toString(), "hokulani-student-preview");
+      openStudentSite();
+    },
+    onOpenStudentSite: () => {
+      openStudentSite();
+    },
+    onRenderKickoff: (main, which) => {
+      renderKickoffMain(main, kickoffView(which), applyKickoff);
     },
     onWizardChange: (w) => {
       wizard = w;
@@ -908,10 +907,11 @@ async function loadSpringWalkthrough(): Promise<void> {
   canEdit = false;
   writeEnabled = false;
   selectedProgramId = WALKTHROUGH_PROGRAM_ID;
-  screen = "roster";
+  screen = sectionFromHash() || "roster";
+  prepareKickoffNav(screen);
   banner = {
     kind: "ok",
-    text: "Synthetic Spring 2027 cohort. Preview as student opens the student dashboard. Submitted staff copies stay on this computer for the three synthetic accounts. The live workbook is not opened.",
+    text: "Synthetic Spring 2027 cohort. Jan 16, releases, people, and missing PREs are sections of this dashboard. Preview as student stays on this page. Student site opens the student dashboard. The live workbook is not opened.",
   };
   await reloadWalkthrough();
 }
@@ -973,4 +973,98 @@ async function refreshLive(keepBanner = false): Promise<DashboardSnapshot | null
   return snap;
 }
 
+function sectionFromHash(): Screen | null {
+  const hash = window.location.hash.replace("#", "");
+  if (hash === "jan16" || hash === "people" || hash === "releases" || hash === "missing") return hash;
+  return null;
+}
+
+function sectionForKickoff(state: KickoffState): Screen | null {
+  if (state.mode === "preview") return "jan16";
+  if (state.screen === "people") return "people";
+  if (state.screen === "progress") return "missing";
+  if (state.screen === "release") return "releases";
+  if (state.screen === "home" || state.screen === "modules" || state.screen === "item") return "jan16";
+  if (state.screen === "student-home" || state.screen === "student-modules" || state.screen === "student-tests" || state.screen === "student-fixture") return "jan16";
+  return null;
+}
+
+function prepareKickoffNav(next: Screen): void {
+  if (next === "jan16") {
+    if (kickoffState.mode === "preview") return;
+    if (kickoffState.screen !== "home" && kickoffState.screen !== "modules" && kickoffState.screen !== "item") {
+      kickoffState = reduce(kickoffState, { type: "nav", screen: "modules" });
+    }
+    return;
+  }
+  if (next === "people") {
+    kickoffState = reduce(kickoffState, { type: "nav", screen: "people" });
+    return;
+  }
+  if (next === "missing") {
+    kickoffState = reduce(kickoffState, { type: "nav", screen: "progress" });
+    return;
+  }
+  if (next === "releases" && !kickoffState.release) {
+    const id = preIds()[0];
+    if (id) kickoffState = reduce(kickoffState, { type: "openRelease", assignmentId: id });
+  }
+}
+
+function kickoffView(which: Screen): KickoffState {
+  if (which === "jan16") {
+    if (kickoffState.mode === "preview") return kickoffState;
+    const sub = kickoffState.screen;
+    const keep = sub === "home" || sub === "modules" || sub === "item" ? sub : "modules";
+    return { ...kickoffState, mode: "instructor", screen: keep };
+  }
+  if (which === "people") return { ...kickoffState, mode: "instructor", screen: "people" };
+  if (which === "releases") return { ...kickoffState, mode: "instructor", screen: "release" };
+  if (which === "missing") return { ...kickoffState, mode: "instructor", screen: "progress" };
+  return kickoffState;
+}
+
+function applyKickoff(action: Action): void {
+  const focusId = action.type === "setPeopleReview"
+    ? `people-review-${action.kind}`
+    : (document.activeElement instanceof HTMLElement ? document.activeElement.id : "");
+  kickoffState = reduce(kickoffState, action);
+  const next = sectionForKickoff(kickoffState);
+  if (next) screen = next;
+  paint();
+  if (focusId) document.getElementById(focusId)?.focus();
+}
+
+function openStudentSite(): void {
+  if (!snap || !selectedProgramId) {
+    banner = { kind: "warn", text: "Choose a cohort before opening the student site." };
+    paint();
+    return;
+  }
+  const program = snap.programs.find((item) => item.programId === selectedProgramId);
+  const payload = buildStaffPreview({
+    programId: selectedProgramId,
+    programName: program?.programName || selectedProgramId,
+    programLessons: snap.programLessons,
+    programTests: snap.programTests,
+    now: new Date().toISOString(),
+  });
+  sessionStorage.setItem(PREVIEW_STORAGE_KEY, JSON.stringify(payload));
+  const url = new URL("../index.html", window.location.href);
+  url.searchParams.set("staffPreview", "1");
+  window.open(url.toString(), "hokulani-student-preview");
+}
+
+async function detectWalkthroughHost(): Promise<void> {
+  try {
+    const res = await fetch("/staff-private/mode", { cache: "no-store" });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.walkthrough === true) await loadSpringWalkthrough();
+  } catch {
+    /* This host is not the staff walkthrough. */
+  }
+}
+
 paint();
+void detectWalkthroughHost();

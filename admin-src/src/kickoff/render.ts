@@ -172,6 +172,11 @@ function originLabel(screen: InstructorScreen): string {
   return found ? found[1] : "Home";
 }
 
+export function renderKickoffMain(main: HTMLElement, state: KickoffState, onAction: (action: Action) => void): void {
+  if (state.mode === "preview" && state.preview) main.append(renderPreviewBanner(state, onAction));
+  renderScreen(main, state, onAction);
+}
+
 function renderScreen(main: HTMLElement, state: KickoffState, onAction: (action: Action) => void): void {
   const screen = state.screen as AppScreen;
   if (screen === "home") renderHome(main, state, onAction);

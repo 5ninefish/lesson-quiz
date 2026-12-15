@@ -241,6 +241,11 @@ describe("search input", () => {
   it("offers the spring walkthrough and keeps demo roster preview from writing", () => {
     opts();
     expect(document.getElementById("btn-spring-walkthrough")).toBeTruthy();
+    expect(document.getElementById("btn-jan16-kickoff")).toBeNull();
+    expect(document.querySelector('#nav button[data-screen="jan16"]')?.textContent).toBe("Jan 16");
+    expect(document.querySelector('#nav button[data-screen="people"]')?.textContent).toBe("People");
+    expect(document.querySelector('#nav button[data-screen="releases"]')?.textContent).toBe("Releases");
+    expect(document.querySelector('#nav button[data-screen="missing"]')?.textContent).toBe("Missing work");
     expect(document.getElementById("roster-csv")).toBeTruthy();
     const box = document.getElementById("roster-import") as HTMLTextAreaElement;
     box.value = "newstudent, newstudent@example.edu, assigned-password";
