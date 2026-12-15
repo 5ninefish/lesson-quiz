@@ -236,7 +236,7 @@ describe("search input", () => {
     const text = document.getElementById("roster-import-preview")?.textContent || "";
     expect(text).toMatch(/Accepted 1: newstudent/);
     expect(text).not.toMatch(/assigned-password/);
-    const select = document.querySelector("main select") as HTMLSelectElement;
+    const select = document.querySelector("main select[aria-label^='Assigned tests']") as HTMLSelectElement;
     expect([...select.options].some((o) => /Soil/.test(o.text))).toBe(true);
   });
 
@@ -246,7 +246,8 @@ describe("search input", () => {
     expect(document.getElementById("btn-demo")).toBeNull();
     expect(document.querySelector('#nav button[data-screen="jan16"]')).toBeNull();
     expect(document.querySelector('#nav button[data-screen="people"]')).toBeNull();
-    expect(document.querySelector('#nav button[data-screen="releases"]')?.textContent).toBe("Releases");
+    expect(document.querySelector('#nav button[data-screen="lessons"]')?.textContent).toBe("Lessons");
+    expect(document.querySelector('#nav button[data-screen="releases"]')?.textContent).toBe("Tests");
     expect(document.querySelector('#nav button[data-screen="missing"]')?.textContent).toBe("Missing work");
     expect(document.getElementById("roster-csv")).toBeTruthy();
     const box = document.getElementById("roster-import") as HTMLTextAreaElement;
@@ -268,8 +269,8 @@ describe("search input", () => {
   it("roster shows assigned tests in a dropdown, not a crowded line", () => {
     opts({ screen: "roster" });
     const headers = [...document.querySelectorAll("main th")].map((h) => h.textContent);
-    expect(headers).toEqual(["Username", "Email", "Assigned tests"]);
-    const select = document.querySelector("main select") as HTMLSelectElement | null;
+    expect(headers).toEqual(["Username", "Section", "Lessons", "Email", "Assigned tests"]);
+    const select = document.querySelector("main select[aria-label^='Assigned tests']") as HTMLSelectElement | null;
     expect(select).toBeTruthy();
     expect([...select!.options].some((o) => /Soil/.test(o.text))).toBe(true);
     expect(document.querySelector("main")?.textContent || "").not.toMatch(/Missing tests/);
@@ -280,7 +281,7 @@ describe("search input", () => {
     expect(document.body.textContent || "").toMatch(/Summer 2026/);
     expect(document.querySelector("main a")?.getAttribute("href") || "").toMatch(/docs.google.com\/spreadsheets/);
     expect(document.body.textContent || "").toMatch(/Hōkūlani Fall Interns/);
-    expect(document.body.textContent || "").toMatch(/Username is what they type to log in/);
+    expect(document.body.textContent || "").toMatch(/Open Post Test Master/);
     opts({ screen: "missing", selectedProgramId: "hokulani" });
     const links = document.querySelectorAll("main a[href*='program=hokulani']");
     expect(links.length).toBeGreaterThan(0);

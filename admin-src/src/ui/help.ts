@@ -175,10 +175,11 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
 };
 
 export const SPREADSHEET_GUIDE = [
-  "Students tab — Username is what they type to log in. Email is the next column, for contacting them. Password is the password you assigned; leave it as you typed it. Do not paste over the L1–L6 columns.",
-  "L1–L6 are lesson codes, not the program name. Hover the header for the full title: L1 Soil, L2 Coral, L3 Computer Science, L4 Astronomy, L5 Health, L6 Digital Media. CycleL1–CycleL6 are the same lessons. The number goes up when you grant another round of tries.",
-  "After the person exists on Students, come back here and Edit assignments on the cohort so they are included.",
-  "Questions tab — the shared question bank. Do not change an answer key unless you mean to change the test.",
+  "Use this dashboard. The workbook is the record behind it, not the place to schedule a lesson.",
+  "Programs chooses the cohort. Tier 2 Spring 2027 is the active cohort. Hōkūlani Fall Interns stays in the workbook for history and is not in the program picker.",
+  "Lessons sets when a lesson opens and closes. Tests sets PRE and POST, including a makeup window for the cohort, a section, or one student.",
+  "Roster is where a student is placed in a section. A section is a name you choose, such as a campus. A username is the sign-in on the Students tab. Students with no section stay listed as Unassigned.",
+  "Missing work shows who has not submitted an assigned assessment. Filter by any part of the username.",
   "Do not run setup(). It closes tests.",
 ].join("\n\n");
 

@@ -319,7 +319,7 @@ describe("spring staff walkthrough", () => {
     expect(preview.lessons.map((lesson: any) => lesson.lessonId)).not.toContain("spring-technology@2027");
     const lessonsMain = document.createElement("div");
     renderLessons(lessonsMain, snap, WALKTHROUGH_PROGRAM_ID, false, () => {}, () => {});
-    const lessonTitles = [...lessonsMain.querySelectorAll("#lesson-editor h2")].map((node) => node.textContent);
+    const lessonTitles = [...lessonsMain.querySelectorAll("#lesson-editor summary")].map((node) => node.textContent);
     expect(lessonTitles).toEqual(SPRING_INSTRUCTOR_LESSONS.map((pack) => pack.title));
     expect(lessonTitles).not.toContain("Computer Science");
     expect(lessonsMain.textContent).toContain("Instructor-led. No self-paced activity and no test.");

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { observedWorkbook } from "../fixtures/observed";
-import { missingTestsForProgram } from "../missing/calculate";
+import { availabilityWord, missingMatches, missingTestsForProgram } from "../missing/calculate";
 import { emailContainsForbiddenDate, missingEmailBody, missingEmailSubject, REQUIRED_SENTENCE } from "../missing/email-template";
 import { buildSnapshot } from "../workbook/snapshot";
-import { isStaffClutterProgram, isValidProgramId, minutesToSeconds, normalizeProgramId, suggestProgramId } from "./ids";
+import { activePickerPrograms, isStaffClutterProgram, isValidProgramId, minutesToSeconds, normalizeProgramId, suggestProgramId } from "./ids";
 import { buildLaunchPlan, defaultDraft, verifyLaunch } from "./launcher";
 import { resolveStudentProgram } from "./memberships";
 import { releaseMutation, verifyCells } from "./mutations";
@@ -41,6 +41,15 @@ describe("program ids", () => {
     }
     expect(isStaffClutterProgram({ programId: "tier-2-spring-2027", programName: "Tier 2 Spring 2027" })).toBe(false);
     expect(isStaffClutterProgram({ programId: "spring-2027-walkthrough", programName: "Spring 2027 staff walkthrough" })).toBe(false);
+    expect(activePickerPrograms([
+      { programId: "hokulani", programName: "Hōkūlani Fall Interns", status: "ACTIVE" },
+      { programId: "tier-2-spring-2027", programName: "Tier 2 Spring 2027", status: "ACTIVE" },
+    ]).map((row) => row.programId)).toEqual(["tier-2-spring-2027"]);
+    expect(missingMatches("student.hilo@example.edu", "HILO")).toBe(true);
+    expect(missingMatches("student.honolulu@example.edu", "hilo")).toBe(false);
+    expect(availabilityWord("COL-APP:PRE:scheduled")).toBe("Scheduled");
+    expect(availabilityWord("COL-APP:PRE:open")).toBe("Open");
+    expect(availabilityWord("COL-APP:POST:closed")).toBe("Closed");
   });
 });
 

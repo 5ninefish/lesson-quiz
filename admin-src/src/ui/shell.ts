@@ -1,7 +1,7 @@
 import { PROGRAM } from "../config";
 import { TEST_TITLES } from "../ids";
 import { bestCompleteScores, formatScore } from "../reports/best-scores";
-import { isStaffClutterProgram, phaseOf } from "../programs/ids";
+import { activePickerPrograms, phaseOf } from "../programs/ids";
 import { filterSnapshot } from "../programs/summaries";
 import type { DashboardSnapshot, LaunchPlan, MutationPreview } from "../types";
 import { toCsv, downloadCsv } from "../csv";
@@ -17,7 +17,10 @@ import { renderReleases, type ReleaseWindowRequest } from "./releases";
 import { renderMissing } from "./missing";
 import { warnIfBrowserRefreshSignedOut } from "./relogin-warning";
 import { attemptDeadlineMs, formatClock, timeLeftText } from "../workbook/attempts";
+import { lessonRecords } from "../reports/lesson-status";
 import { reviewSit } from "../reports/item-review";
+import { SPRING_INSTRUCTOR_LESSONS, usesSpringSchedule } from "../spring/schedule";
+import { PUBLISHED_LESSONS } from "../teaching";
 import { scoreDialog } from "./dialogs";
 
 export type Screen =
@@ -70,6 +73,7 @@ export type ShellOpts = {
   onSpringWalkthrough?: () => void;
   onResetWalkthrough?: () => void;
   onOpenStudentSite?: () => void;
+  onSaveSection?: (programId: string, username: string, sectionId: string) => void;
   onRenderKickoff?: (main: HTMLElement, screen: Screen) => void;
 };
 
@@ -98,6 +102,7 @@ let onPreviewStudentCb: () => void = () => {};
 let onSpringWalkthroughCb: () => void = () => {};
 let onResetWalkthroughCb: () => void = () => {};
 let onOpenStudentSiteCb: () => void = () => {};
+let onSaveSectionCb: (programId: string, username: string, sectionId: string) => void = () => {};
 let onRenderKickoffCb: (main: HTMLElement, screen: Screen) => void = () => {};
 let chromeReady = false;
 let rosterPage = 1;
@@ -157,7 +162,7 @@ function renderRoster(
   writeEnabled: boolean,
 ): void {
   pageHeading(main, "Roster", "roster");
-  main.append(el("p", { class: "muted" }, "Open the list to see each test. Choosing one opens the student link. It does not change assignments. Add people to the shared bank here, then put them in a program with Edit assignments."));
+  main.append(el("p", { class: "muted" }, "A username is the sign-in on the Students tab. A section is a name you assign here, such as a campus. Students with no section stay Unassigned. The list does not invent a section from the username. Click Lessons for that student's assigned, completed, and missing lessons."));
   const names = new Map(snap.programs.map((program) => [program.programId, program.programName || program.programId]));
   const activeByStudent = new Map<string, string[]>();
   for (const row of snap.programStudents) {
@@ -186,7 +191,7 @@ function renderRoster(
   const t = el("table");
   const thead = el("thead");
   const hr = el("tr");
-  hr.append(el("th", {}, "Username"), el("th", {}, "Email"), el("th", {}, "Assigned tests"));
+  hr.append(el("th", {}, "Username"), el("th", {}, "Section"), el("th", {}, "Lessons"), el("th", {}, "Email"), el("th", {}, "Assigned tests"));
   thead.append(hr);
   const tb = el("tbody");
   const tests = assignedTests(snap);
@@ -201,7 +206,63 @@ function renderRoster(
   for (const s of paged.rows) {
     const tr = el("tr");
     tr.dataset.search = `${s.username} ${tests.map((x) => x.title).join(" ")}`.toLowerCase();
-    tr.append(el("td", {}, s.username));
+    const nameBtn = el("button", { type: "button", class: "linkish" }, s.username);
+    const nameCell = el("td");
+    nameCell.append(nameBtn);
+    tr.append(nameCell);
+    const membership = snap.programStudents.find((row) => row.programId === programId && row.username === s.username && row.active);
+    const knownSections = [...new Set(snap.programStudents.filter((row) => row.programId === programId && row.sectionId).map((row) => row.sectionId as string))].sort();
+    const sectionPick = el("select", { "aria-label": `Section for ${s.username}` }) as HTMLSelectElement;
+    sectionPick.append(new Option("Unassigned", ""));
+    for (const id of knownSections) sectionPick.append(new Option(id, id));
+    if (membership?.sectionId && !knownSections.includes(membership.sectionId)) sectionPick.append(new Option(membership.sectionId, membership.sectionId));
+    sectionPick.value = membership?.sectionId || "";
+    sectionPick.disabled = !writeEnabled || !membership;
+    sectionPick.onchange = () => onSaveSectionCb(programId, s.username, sectionPick.value);
+    const named = el("input", { type: "text", placeholder: "New section name", "aria-label": `New section for ${s.username}` }) as HTMLInputElement;
+    named.disabled = !writeEnabled || !membership;
+    const addName = el("button", { type: "button" }, "Save section");
+    addName.disabled = named.disabled;
+    addName.onclick = () => {
+      const value = named.value.trim();
+      if (value && ![...sectionPick.options].some((option) => option.value === value)) sectionPick.append(new Option(value, value));
+      sectionPick.value = value;
+      onSaveSectionCb(programId, s.username, value);
+    };
+    const sectionCell = el("td");
+    sectionCell.append(sectionPick, named, addName);
+    tr.append(sectionCell);
+    const lessonsBtn = el("button", { type: "button" }, "Lessons");
+    const lessonsCell = el("td");
+    lessonsCell.append(lessonsBtn);
+    tr.append(lessonsCell);
+    nameBtn.onclick = () => lessonsBtn.click();
+    lessonsBtn.onclick = () => {
+      const next = tr.nextElementSibling;
+      if (next?.classList.contains("student-lessons")) {
+        next.remove();
+        return;
+      }
+      const packs = usesSpringSchedule(programId) ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
+      const records = lessonRecords({
+        programId,
+        students: snap.programStudents,
+        lessons: snap.programLessons,
+        progress: snap.lessonProgress,
+        results: snap.results,
+        packs,
+      }).filter((record) => record.username === s.username);
+      const detail = el("tr", { class: "student-lessons" });
+      const cell = el("td");
+      cell.colSpan = 5;
+      if (!records.length) cell.append(el("p", {}, "No lessons are assigned."));
+      for (const record of records) {
+        const completed = record.progress === "Lesson completed";
+        cell.append(el("p", {}, `${record.title}. Assigned. ${completed ? "Completed." : "Not completed."} ${record.assessment}.`));
+      }
+      detail.append(cell);
+      tr.after(detail);
+    };
     tr.append(el("td", {}, s.email || "—"));
     const td = el("td");
     const sel = el("select", { "aria-label": `Assigned tests for ${s.username}` }) as HTMLSelectElement;
@@ -353,8 +414,8 @@ function mountChrome(): void {
     ["programs", "Programs"],
     ["overview", "Overview"],
     ["roster", "Roster"],
-    ["lessons", "Lessons & tests"],
-    ["releases", "Releases"],
+    ["lessons", "Lessons"],
+    ["releases", "Tests"],
     ["attempts", "Attempts"],
     ["results", "Results"],
     ["missing", "Missing work"],
@@ -741,6 +802,7 @@ export function renderShell(opts: ShellOpts): void {
   onSpringWalkthroughCb = opts.onSpringWalkthrough || (() => {});
   onResetWalkthroughCb = opts.onResetWalkthrough || (() => {});
   onOpenStudentSiteCb = opts.onOpenStudentSite || (() => {});
+  onSaveSectionCb = opts.onSaveSection || (() => {});
   onRenderKickoffCb = opts.onRenderKickoff || (() => {});
 
   if (!chromeReady || !document.getElementById("instructor-search")) mountChrome();
@@ -762,7 +824,7 @@ export function renderShell(opts: ShellOpts): void {
   const picker = document.getElementById("program-picker") as HTMLSelectElement | null;
   if (picker) {
     picker.replaceChildren();
-    const visiblePrograms = opts.snap?.programs.filter((item) => !isStaffClutterProgram(item)) || [];
+    const visiblePrograms = opts.snap ? activePickerPrograms(opts.snap.programs) : [];
     if (visiblePrograms.length) {
       for (const p of visiblePrograms) {
         const o = document.createElement("option");

@@ -1,4 +1,5 @@
 import { TEST_TITLES, type TestId } from "../ids";
+import { availabilityWord, missingMatches } from "../missing/calculate";
 import { looksLikeEmail, mailtoHref, missingEmailBody, missingEmailSubject } from "../missing/email-template";
 import { studentTestUrl } from "../programs/urls";
 import type { DashboardSnapshot, MissingRow } from "../types";
@@ -28,15 +29,19 @@ export function renderMissing(main: HTMLElement, snap: DashboardSnapshot, progra
       "Assigned tests only. Complete means every expected answer is present. Best score is not used.",
     ),
   );
+  const filter = el("input", { id: "missing-user-filter", type: "search", placeholder: "Filter by username" }) as HTMLInputElement;
   const wrap = el("div", { class: "table-wrap" });
   const t = el("table");
   const head = el("thead");
   const hr = el("tr");
-  for (const h of ["Student", "Missing count", "Missing tests", "Availability", "Email"]) hr.append(el("th", {}, h));
+  for (const h of ["Student", "Assignment", "Availability", "Completion", "Email"]) hr.append(el("th", {}, h));
   head.append(hr);
   const tb = el("tbody");
+  const tokens = (row: MissingRow) => (row.availability || "").split(",").map((part) => part.trim()).filter(Boolean);
   for (const row of snap.missing) {
+    row.missing.forEach((id, index) => {
     const tr = el("tr");
+    tr.dataset.user = row.username.toLowerCase();
     const studentCell = el("td");
     if (looksLikeEmail(row.username)) {
       const btn = el("button", { type: "button", class: "linkish" }, row.username);
@@ -46,27 +51,30 @@ export function renderMissing(main: HTMLElement, snap: DashboardSnapshot, progra
       studentCell.textContent = row.username;
     }
     tr.append(studentCell);
-    tr.append(el("td", {}, String(row.missing.length)));
-    const tests = el("td");
-    row.missing.forEach((id, i) => {
-      if (i) tests.append(document.createTextNode("; "));
-      const phase = row.phases?.[i];
-      const label = !phase || phase === "SINGLE" ? TEST_TITLES[id] : `${TEST_TITLES[id]} (${phase})`;
-      const a = el("a", { href: studentTestUrl(programId, id, phase), target: "_blank", rel: "noopener" }, label);
-      tests.append(a);
-    });
-    tr.append(tests);
-    tr.append(el("td", {}, row.availability || "—"));
+    const phase = row.phases?.[index];
+    const label = !phase || phase === "SINGLE" ? TEST_TITLES[id] : `${TEST_TITLES[id]} (${phase})`;
+    const assignment = el("td");
+    assignment.append(el("a", { href: studentTestUrl(programId, id, phase), target: "_blank", rel: "noopener" }, label));
+    tr.append(assignment);
+    const token = tokens(row).find((part) => part.toUpperCase().startsWith(id.toUpperCase())) || "";
+    tr.append(el("td", {}, availabilityWord(token)));
+    tr.append(el("td", {}, "Not submitted"));
     const emailTd = el("td");
     const emailBtn = el("button", { type: "button" }, "Compose");
     emailBtn.onclick = () => openEmailDialog(row, programId, programName);
     emailTd.append(emailBtn);
     tr.append(emailTd);
     tb.append(tr);
+    });
   }
+  filter.addEventListener("input", () => {
+    for (const tr of tb.querySelectorAll<HTMLTableRowElement>("tr")) {
+      tr.hidden = !missingMatches(tr.dataset.user || "", filter.value);
+    }
+  });
   t.append(head, tb);
   wrap.append(t);
-  main.append(wrap);
+  main.append(filter, wrap);
 }
 
 function openEmailDialog(row: MissingRow, programId: string, programName: string): void {

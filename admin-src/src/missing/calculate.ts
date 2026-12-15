@@ -30,6 +30,19 @@ export function missingTestsForProgram(opts: {
   return rows.sort((a, b) => b.missing.length - a.missing.length || a.username.localeCompare(b.username));
 }
 
+export function missingMatches(username: string, query: string): boolean {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return true;
+  return username.toLowerCase().includes(needle);
+}
+
+export function availabilityWord(token: string): "Scheduled" | "Open" | "Closed" {
+  const state = token.split(":").pop()?.toLowerCase() || "";
+  if (state === "open") return "Open";
+  if (state === "closed" || state === "hidden") return "Closed";
+  return "Scheduled";
+}
+
 export function missingForTest(rows: MissingRow[], testId: TestId): MissingRow[] {
   return rows
     .map((r) => ({ ...r, missing: r.missing.filter((id) => id === testId) }))

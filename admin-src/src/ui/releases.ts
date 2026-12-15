@@ -1,4 +1,5 @@
-import { formatHst, phaseOf, secondsToMinutes } from "../programs/ids";
+import { formatHstLabel, hstInputToIso, isoToHstInput } from "../programs/hst";
+import { phaseOf, secondsToMinutes } from "../programs/ids";
 import { releaseMutation } from "../releases/mutations";
 import { usesSpringSchedule } from "../spring/schedule";
 import type { DashboardSnapshot, MutationPreview, ProgramTestView } from "../types";
@@ -34,7 +35,7 @@ export function renderReleases(
   onApply: (preview: MutationPreview) => void,
   onWindow?: (request: ReleaseWindowRequest) => void,
 ): void {
-  pageHeading(main, "Releases", "releases");
+  pageHeading(main, "Tests", "releases");
   if (usesSpringSchedule(programId)) {
     main.append(
       el(
@@ -87,13 +88,15 @@ function testCard(
   onApply: (preview: MutationPreview) => void,
   onWindow?: (request: ReleaseWindowRequest) => void,
 ): HTMLElement {
-  const card = el("section", { class: "release-card" });
+  const card = el("details", { class: "release-card" });
   const phase = phaseOf(t.phase);
   const phaseLabel = phase === "SINGLE" ? "Single sitting" : phase;
-  card.append(el("h2", {}, `${t.title} · ${phaseLabel}`));
+  card.append(el("summary", {}, `${t.title} · ${phaseLabel}`));
   card.append(el("p", { class: "muted" }, `${t.testId} · ${phaseLabel} · ${t.stateLabel} · Manual ${t.manual}`));
   const meta = el("p");
-  meta.textContent = `Window ${formatHst(t.openAt)} → ${formatHst(t.closeAt)} · Max ${t.maxTries} · Timer ${secondsToMinutes(t.timeLimitSec)} min (${t.timeLimitSec}s)`;
+  meta.textContent = `Window ${formatHstLabel(t.openAt)} → ${formatHstLabel(t.closeAt)} · Max ${t.maxTries} · Timer ${secondsToMinutes(t.timeLimitSec)} min (${t.timeLimitSec}s)`;
+  const submitted = snap.results.filter((row) => row.complete && row.programId === t.programId && String(row.testId || row.rawTestId || "").toUpperCase() === t.testId.toUpperCase() && phaseOf(row.phase) === phase).length;
+  card.append(el("p", {}, `Completion: ${submitted} submitted result${submitted === 1 ? "" : "s"} for this assessment and phase.`));
   card.append(meta);
   const actions = el("div", { class: "toolbar" });
   const add = (label: string, fn: () => void) => {
@@ -113,7 +116,9 @@ function testCard(
     const btn = document.querySelector<HTMLButtonElement>('#nav button[data-screen="missing"]');
     btn?.click();
   };
-  actions.append(missing);
+  const preview = el("button", { type: "button", id: `preview-${phase.toLowerCase()}-${t.rowNumber}` }, `Preview ${phase === "SINGLE" ? "test" : phase}`);
+  preview.onclick = () => showExamPreview(t, snap);
+  actions.append(missing, preview);
   card.append(actions);
   card.append(windowForm(t, snap, canWrite, onWindow));
   return card;
@@ -212,11 +217,30 @@ function windowForm(
   scope.append(el("option", { value: "cohort" }, "Cohort"));
   scope.append(el("option", { value: "section" }, "Section"));
   scope.append(el("option", { value: "student" }, "One student"));
-  const section = el("input", { id: `window-section-${t.rowNumber}`, placeholder: "section id" }) as HTMLInputElement;
-  const username = el("input", { id: `window-user-${t.rowNumber}`, placeholder: "username" }) as HTMLInputElement;
-  const openAt = el("input", { id: `window-open-${t.rowNumber}`, placeholder: "visible from" }) as HTMLInputElement;
-  const dueAt = el("input", { id: `window-due-${t.rowNumber}`, placeholder: "due" }) as HTMLInputElement;
-  const closeAt = el("input", { id: `window-close-${t.rowNumber}`, placeholder: "access close" }) as HTMLInputElement;
+  const members = snap.programStudents.filter((row) => row.programId === t.programId && row.active);
+  const sections = [...new Set(members.map((row) => (row.sectionId || "").trim()).filter(Boolean))].sort();
+  const section = el("select", { id: `window-section-${t.rowNumber}` }) as HTMLSelectElement;
+  section.append(el("option", { value: "" }, sections.length ? "Choose a section" : "No sections assigned yet"));
+  for (const id of sections) section.append(el("option", { value: id }, id));
+  const userSearch = el("input", { id: `window-user-search-${t.rowNumber}`, type: "search", placeholder: "Search students" }) as HTMLInputElement;
+  const username = el("select", { id: `window-user-${t.rowNumber}` }) as HTMLSelectElement;
+  const fillStudents = () => {
+    const q = userSearch.value.trim().toLowerCase();
+    const current = username.value;
+    username.replaceChildren();
+    username.append(el("option", { value: "" }, "Choose a student"));
+    for (const row of members) {
+      if (q && !row.username.toLowerCase().includes(q)) continue;
+      username.append(el("option", { value: row.username }, row.sectionId ? `${row.username} · ${row.sectionId}` : `${row.username} · Unassigned`));
+    }
+    if (current) username.value = current;
+  };
+  fillStudents();
+  userSearch.addEventListener("input", fillStudents);
+  const openAt = el("input", { id: `window-open-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
+  const dueAt = el("input", { id: `window-due-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
+  const closeAt = el("input", { id: `window-close-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
+  const effective = el("p", { id: `window-effective-${t.rowNumber}` });
   const status = el("p", { class: "muted", id: `window-status-${t.rowNumber}` });
   const clear = el("button", { type: "button" }, "Clear override") as HTMLButtonElement;
   const loadScope = () => {
@@ -228,9 +252,22 @@ function windowForm(
       row.phase === phase &&
       row.scope === (chosen === "student" ? "STUDENT" : "SECTION") &&
       row.scopeId === scopeId);
-    openAt.value = stored?.openAt || t.openAt || "";
-    dueAt.value = stored?.dueAt || t.dueAt || "";
-    closeAt.value = stored?.closeAt || t.closeAt || "";
+    openAt.value = isoToHstInput(stored?.openAt || t.openAt || "");
+    dueAt.value = isoToHstInput(stored?.dueAt || t.dueAt || "");
+    closeAt.value = isoToHstInput(stored?.closeAt || t.closeAt || "");
+    const audience = chosen === "student"
+      ? members.find((row) => row.username === username.value)
+      : chosen === "section"
+        ? members.find((row) => row.sectionId === section.value)
+        : null;
+    if (audience) {
+      const shown = effectiveReleaseWindow(t, audience, snap.releaseOverrides);
+      effective.textContent = `Effective for ${audience.username}: visible ${formatHstLabel(shown.openAt)}, due ${formatHstLabel(shown.dueAt)}, close ${formatHstLabel(shown.closeAt)}. Source: ${shown.source}.`;
+    } else if (chosen === "cohort") {
+      effective.textContent = `Cohort dates: visible ${formatHstLabel(t.openAt)}, due ${formatHstLabel(t.dueAt || "")}, close ${formatHstLabel(t.closeAt)}. Source: cohort.`;
+    } else {
+      effective.textContent = "Choose a section or student to see the effective dates and where they come from.";
+    }
     clear.disabled = !canWrite || chosen === "cohort" || !stored;
     if (chosen === "cohort") status.textContent = "Cohort dates. A section or student window replaces these for the people it names.";
     else if (stored) status.textContent = `Stored ${chosen} window. Clear falls back to the next level.`;
@@ -259,9 +296,9 @@ function windowForm(
       scope: chosen,
       sectionId: section.value.trim().toLowerCase(),
       username: username.value.trim().toLowerCase(),
-      openAt: openAt.value.trim(),
-      dueAt: dueAt.value.trim(),
-      closeAt: closeAt.value.trim(),
+      openAt: hstInputToIso(openAt.value),
+      dueAt: hstInputToIso(dueAt.value),
+      closeAt: hstInputToIso(closeAt.value),
       clear: doClear,
       manual: t.manual,
       maxTries: t.maxTries,
@@ -284,22 +321,51 @@ function windowForm(
   save.onclick = () => send(false);
   clear.onclick = () => send(true);
   loadScope();
-  const students = snap.programStudents.filter((row) => row.programId === t.programId && row.active).slice(0, 8);
-  if (students.length) {
-    const table = el("table");
-    const head = el("tr");
-    for (const label of ["Student", "Section", "Visible from", "Due", "Access close", "Source"]) head.append(el("th", {}, label));
-    table.append(head);
-    for (const student of students) {
-      const window = effectiveReleaseWindow(t, student, snap.releaseOverrides);
-      const row = el("tr");
-      for (const value of [student.username, student.sectionId || "—", window.openAt || "—", window.dueAt || "—", window.closeAt || "—", window.source]) {
-        row.append(el("td", {}, value));
-      }
-      table.append(row);
-    }
-    box.append(table);
-  }
-  box.append(status, scope, section, username, openAt, dueAt, closeAt, save, clear);
+  box.append(
+    el("p", { class: "muted" }, "Times are Hawaii time. A section is a name assigned on Roster. A username is the student sign-in. Unassigned students stay in the list."),
+    status,
+    el("label", {}, "Scope "),
+    scope,
+    el("label", {}, "Section "),
+    section,
+    el("label", {}, "Find student "),
+    userSearch,
+    username,
+    el("label", {}, "Visible from "),
+    openAt,
+    el("label", {}, "Due "),
+    dueAt,
+    el("label", {}, "Access close "),
+    closeAt,
+    effective,
+    save,
+    clear,
+  );
   return box;
+}
+
+function showExamPreview(test: ProgramTestView, snap: DashboardSnapshot): void {
+  const phase = phaseOf(test.phase);
+  const questions = snap.questions.filter((row) => row.testId === test.testId);
+  const overlay = el("div", { class: "dialog-overlay", id: "dialog-overlay" });
+  const box = el("div", { class: "dialog", role: "dialog", "aria-modal": "true", "aria-label": `Preview ${phase}` });
+  box.append(el("h2", {}, `${test.title} · ${phase}`));
+  box.append(el("p", { class: "muted" }, "Staff preview. Choices only. The answer key stays off this page. This does not start a student attempt."));
+  if (!questions.length) {
+    box.append(el("p", {}, "This assessment has no items in the question bank yet."));
+  }
+  questions.forEach((question, index) => {
+    const block = el("fieldset");
+    block.append(el("legend", {}, `${index + 1}. ${question.prompt}`));
+    question.options.forEach((option) => block.append(el("p", {}, option)));
+    box.append(block);
+  });
+  const close = el("button", { type: "button" }, "Close");
+  close.onclick = () => overlay.remove();
+  box.append(close);
+  overlay.append(box);
+  overlay.addEventListener("click", (event) => {
+    if (event.target === overlay) overlay.remove();
+  });
+  document.body.append(overlay);
 }

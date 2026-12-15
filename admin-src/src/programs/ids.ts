@@ -30,6 +30,11 @@ export function isStaffClutterProgram(program: { programId: string; programName:
   return false;
 }
 
+/** Cohorts staff work in now. Fall Interns stays in the workbook and off this picker. */
+export function activePickerPrograms<T extends { programId: string; programName: string; status: string }>(programs: T[]): T[] {
+  return programs.filter((program) => program.status === "ACTIVE" && program.programId !== "hokulani" && !isStaffClutterProgram(program));
+}
+
 export function suggestProgramId(name: string): string {
   return name
     .trim()

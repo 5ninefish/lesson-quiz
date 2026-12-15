@@ -13,8 +13,9 @@ import { planCycleReset } from "./programs/reset";
 import { type RosterImportRow } from "./programs/roster-import";
 import { requestWriteScope } from "./auth/google-token";
 import { seedHokulaniPlan } from "./programs/seed";
-import { minutesToSeconds, phaseOf } from "./programs/ids";
+import { activePickerPrograms, minutesToSeconds, phaseOf } from "./programs/ids";
 import { postInstructorCommand, type CommandResponse } from "./google/backend-client";
+import { executeBatchWrite, readRange } from "./google/batch-write";
 import type { ReleaseWindowRequest } from "./ui/releases";
 import { PUBLISHED_LESSONS } from "./teaching";
 import type { LessonDraft } from "./ui/lessons";
@@ -84,6 +85,9 @@ function paint(): void {
     },
     onOpenStudentSite: () => {
       openStudentSite();
+    },
+    onSaveSection: (programId, username, sectionId) => {
+      void saveMembershipSection(programId, username, sectionId);
     },
     onWizardChange: (w) => {
       wizard = w;
@@ -851,8 +855,9 @@ async function refreshLive(keepBanner = false): Promise<DashboardSnapshot | null
     const raw = await loadRawWorkbook();
     const previous = selectedProgramId;
     snap = buildSnapshot(raw);
-    if (!snap.programs.some((p) => p.programId === previous)) {
-      selectedProgramId = snap.programs.find((p) => p.status === "ACTIVE")?.programId || PROGRAM.legacyDefaultProgramId;
+    const pickable = activePickerPrograms(snap.programs);
+    if (!pickable.some((p) => p.programId === previous)) {
+      selectedProgramId = pickable.find((p) => p.programId === "tier-2-spring-2027")?.programId || pickable[0]?.programId || PROGRAM.legacyDefaultProgramId;
     }
     if (!keepBanner) {
       banner = {
@@ -872,6 +877,23 @@ async function refreshLive(keepBanner = false): Promise<DashboardSnapshot | null
   return snap;
 }
 
+
+async function saveMembershipSection(programId: string, username: string, sectionId: string): Promise<void> {
+  const row = snap?.programStudents.find((item) => item.programId === programId && item.username === username && item.active);
+  if (!row) {
+    banner = { kind: "err", text: "That student is not an active member of this cohort." };
+    paint();
+    return;
+  }
+  const header = await readRange("ProgramStudents!A1:F1");
+  const updates: Array<{ range: string; values: string[][] }> = [{ range: `ProgramStudents!F${row.rowNumber}`, values: [[sectionId]] }];
+  const current = header.ok ? String(header.values[0]?.[5] || "") : "";
+  if (current !== "SectionId") updates.unshift({ range: "ProgramStudents!F1", values: [["SectionId"]] });
+  const wrote = await executeBatchWrite({ valueUpdates: updates });
+  banner = wrote.ok ? { kind: "ok", text: sectionId ? "Section saved." : "Student left unassigned." } : { kind: "err", text: "Section was not saved." };
+  if (wrote.ok) await refreshLive(true);
+  else paint();
+}
 
 function openStudentSite(): void {
   if (!snap || !selectedProgramId) {

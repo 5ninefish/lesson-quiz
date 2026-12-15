@@ -1,5 +1,5 @@
 import { PROGRAM, workbookUrl } from "../config";
-import { isStaffClutterProgram } from "../programs/ids";
+import { activePickerPrograms, isStaffClutterProgram } from "../programs/ids";
 import { summarizeProgram } from "../programs/summaries";
 import { instructorProgramUrl, studentProgramUrl } from "../programs/urls";
 import type { DashboardSnapshot, ProgramView } from "../types";
@@ -41,14 +41,14 @@ export function renderPrograms(
 ): void {
   pageHeading(main, "Programs", "programs");
   const guide = el("section", { class: "sheet-guide" });
-  guide.append(el("h2", {}, "Master spreadsheet"));
+  guide.append(el("h2", {}, "Post Test Master"));
   const link = el(
     "a",
-    { href: workbookUrl(PROGRAM.spreadsheetId), target: "_blank", rel: "noopener" },
-    "Open the workbook this page reads",
+    { id: "workbook-link", href: workbookUrl(PROGRAM.spreadsheetId), target: "_blank", rel: "noopener" },
+    "Open Post Test Master",
   );
   guide.append(link);
-  guide.append(el("p", { class: "muted" }, "Hōkūlani is the whole program. Each card below is a cohort, such as Hōkūlani Fall Interns."));
+  guide.append(el("p", { class: "muted" }, "The instructor dashboard and the student service both use this workbook."));
   guide.append(el("h2", {}, "How to use the spreadsheet"));
   const steps = el("div", { class: "help-body" });
   steps.textContent = SPREADSHEET_GUIDE;
@@ -91,7 +91,14 @@ export function renderPrograms(
     }
   }
 
-  for (const program of snap.programs.filter((item) => !isStaffClutterProgram(item))) {
+  const visible = snap.programs.filter((item) => !isStaffClutterProgram(item));
+  const history = visible.filter((item) => item.programId === "hokulani");
+  const current = visible.filter((item) => item.programId !== "hokulani");
+  if (history.length) {
+    main.append(el("h2", {}, "History"));
+    main.append(el("p", { class: "muted" }, "Hōkūlani Fall Interns stays for past results. It is not in the program picker. Spring routing uses Tier 2 Spring 2027."));
+  }
+  for (const program of [...current, ...history]) {
     const sum = summarizeProgram(snap, program);
     const card = el("section", { class: "program-card" });
     if (program.programId === selectedProgramId) card.classList.add("selected");
