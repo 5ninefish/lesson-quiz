@@ -22,8 +22,6 @@ from urllib.parse import parse_qs, unquote, urlparse
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
-import fitz
-
 ROOT = Path(__file__).resolve().parents[1]
 PRIVATE = Path("/Users/dalen/Dbrain/private/hokulani-spring-2027/staff-instruments")
 PROGRESS = Path("/Users/dalen/Dbrain/private/hokulani-spring-2027/walkthrough-progress.json")
@@ -69,6 +67,8 @@ TRUE_FALSE = re.compile(r"^true or false[:?]", re.I)
 
 
 def as_pdf_questions(path: Path) -> list[dict]:
+    import fitz
+
     questions = []
     current = None
     for page in fitz.open(path):
