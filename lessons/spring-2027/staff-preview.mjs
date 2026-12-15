@@ -7,6 +7,11 @@ export const ACTOR_KEY = "hokulani-staff-actor";
 const PROGRAM_ID = "tier-2-spring-2027";
 const SHEET_ID = "1wFjzB6PgjhZjHWBcgLLVOa1TtBvaEDqoV8PGFYoX3EI";
 const RANGE = "ExamPreview!A:G";
+const UNSCORED = { "COL-PAY": true, "COL-CAREER": true };
+
+export function unscoredTest(testId) {
+  return !!UNSCORED[String(testId || "").trim().toUpperCase()];
+}
 
 export function readToken() {
   try {
@@ -260,13 +265,18 @@ export async function savePractice(token, kind, key, status, payload) {
   return { ok: res.ok };
 }
 
-export function renderExam(parent, phase, title, questions) {
+export function renderExam(parent, phase, title, questions, unscored) {
   const heading = document.createElement("h1");
   heading.textContent = phase + " · " + title;
   parent.appendChild(heading);
   const note = document.createElement("p");
   note.textContent = "Read-only staff preview. This does not start an attempt or submit answers. The answer key is not on this page.";
   parent.appendChild(note);
+  if (unscored) {
+    const unscored = document.createElement("p");
+    unscored.textContent = "Unscored. Staff have not marked an answer key for this form.";
+    parent.appendChild(unscored);
+  }
   if (!questions.length) {
     const empty = document.createElement("p");
     empty.textContent = "No items were returned for this assessment.";

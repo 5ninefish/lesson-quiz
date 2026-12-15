@@ -1948,7 +1948,11 @@ async function startStaffQuiz(lesson, testId, phase, programId) {
   state.questions = result.questions.map(function (question, index) {
     return { num: index + 1, question: question.prompt, options: question.options };
   });
-  document.getElementById('quiz-info').textContent = chosen + ' · staff practice. Answer the questions, then submit. This is not saved on a student account.';
+  let infoText = chosen + ' · staff practice. Answer the questions, then submit. This is not saved on a student account.';
+  if (preview.unscoredTest && preview.unscoredTest(testId || lesson)) {
+    infoText += ' Unscored. Staff have not marked an answer key for this form.';
+  }
+  document.getElementById('quiz-info').textContent = infoText;
   document.getElementById('quiz-info').classList.remove('hidden');
   renderQuestions(state.questions);
   document.getElementById('submit-btn').classList.remove('hidden');

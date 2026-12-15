@@ -197,6 +197,9 @@
       title.textContent = row.number + "  " + row.title + "  " + row.phase;
       const meta = document.createElement("p");
       meta.textContent = demoPhaseWord(row.card) + (row.phase === "POST" ? ". Same form as PRE." : ".");
+      if (window.HokuStaffPreview && window.HokuStaffPreview.unscoredTest && window.HokuStaffPreview.unscoredTest(row.card && row.card.testId)) {
+        meta.textContent += " Unscored until staff mark the key.";
+      }
       const actions = document.createElement("div");
       actions.className = "hk-actions";
       const staffExam = !!(state.staffPractice || state.staffPreview) && !state.localWalkthrough;

@@ -1,4 +1,4 @@
-import { fetchExam, renderExam } from "../../../lessons/spring-2027/staff-preview.mjs";
+import { fetchExam, renderExam, unscoredTest } from "../../../lessons/spring-2027/staff-preview.mjs";
 import { getAccessToken } from "../auth/google-token";
 import { formatHstLabel, hstInputToIso, isoToHstInput } from "../programs/hst";
 import { phaseOf, secondsToMinutes } from "../programs/ids";
@@ -364,7 +364,7 @@ function showExamPreview(test: ProgramTestView): void {
         box.append(el("p", {}, "The instructor sign-in could not read this exam."));
         return;
       }
-      renderExam(box, phase, test.title, result.questions);
+      renderExam(box, phase, test.title, result.questions, unscoredTest(test.testId));
     });
   }
   overlay.append(box);
