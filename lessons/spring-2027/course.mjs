@@ -289,6 +289,58 @@ export function activityCanOpen(row) {
   return !!(row && row.availability === "open" && row.lesson);
 }
 
+const SCHEDULE_KICKOFF = "2027-01-16T10:00:00.000Z";
+
+/** Fill Spring rows the cohort sheet does not yet list, using the release dates. */
+export function withSpringSchedule(lessons, tests, now) {
+  const when = now instanceof Date ? now : new Date(now || Date.now());
+  const haveLesson = {};
+  (lessons || []).forEach(function (row) {
+    if (row && row.lessonId) haveLesson[row.lessonId] = true;
+  });
+  const haveTest = {};
+  (tests || []).forEach(function (row) {
+    if (!row || !row.testId) return;
+    haveTest[String(row.testId).toUpperCase() + "::" + phaseOf(row.phase)] = true;
+  });
+  const nextLessons = (lessons || []).slice();
+  const nextTests = (tests || []).slice();
+  SPRING_OUTLINE.forEach(function (item) {
+    if (item.delivery === "instructor-led" || !item.lessonId || haveLesson[item.lessonId]) return;
+    const known = KNOWN_ACTIVITIES[item.lessonId] || {};
+    const openAt = LATER_LESSON_OPEN_AT[item.lessonId] || SCHEDULE_KICKOFF;
+    nextLessons.push({
+      lessonId: item.lessonId,
+      title: known.title || item.title,
+      url: known.url || "",
+      availability: lessonAvailability(openAt, "", when),
+      requirePre: false,
+      progress: { done: 0, total: known.topics || 0 },
+      topics: [],
+    });
+  });
+  SPRING_OUTLINE.forEach(function (item) {
+    if (!item.assessmentId) return;
+    ["PRE", "POST"].forEach(function (phase) {
+      const key = String(item.assessmentId).toUpperCase() + "::" + phase;
+      if (haveTest[key]) return;
+      const openAt = phase === "PRE" ? SCHEDULE_KICKOFF : (POST_OPEN_AT[item.assessmentId] || "");
+      const availability = lessonAvailability(openAt, "", when);
+      nextTests.push({
+        testId: item.assessmentId,
+        phase: phase,
+        state: availability === "open" ? "open" : "upcoming",
+        title: item.title,
+        tries: 0,
+        maxTries: 1,
+        openAt: openAt,
+        submitted: false,
+      });
+    });
+  });
+  return { lessons: nextLessons, tests: nextTests };
+}
+
 const LATER_LESSON_OPEN_AT = {
   "spring-internship-intro@2027": "2027-01-21T10:00:00.000Z",
   "spring-needs-team@2027": "2027-01-28T10:00:00.000Z",

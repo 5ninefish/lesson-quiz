@@ -103,7 +103,8 @@
   function renderOutline(grid, mode) {
     const api = spring();
     if (!api) return;
-    const merged = api.mergeCourse(api.SPRING_OUTLINE, state.lessons, state.tests);
+    const scheduled = api.withSpringSchedule ? api.withSpringSchedule(state.lessons, state.tests) : { lessons: state.lessons, tests: state.tests };
+    const merged = api.mergeCourse(api.SPRING_OUTLINE, scheduled.lessons, scheduled.tests);
     const list = document.createElement("div");
     list.className = "hk-outline";
     if (mode === "home") {
@@ -171,7 +172,8 @@
   function renderTests(grid) {
     const api = spring();
     if (!api) return;
-    const merged = api.mergeCourse(api.SPRING_OUTLINE, state.lessons, state.tests);
+    const scheduled = api.withSpringSchedule ? api.withSpringSchedule(state.lessons, state.tests) : { lessons: state.lessons, tests: state.tests };
+    const merged = api.mergeCourse(api.SPRING_OUTLINE, scheduled.lessons, scheduled.tests);
     const intro = document.createElement("p");
     intro.textContent = state.localWalkthrough
       ? "Tests lists PRE and POST only for lessons with a staff assessment. Both use the same form. A submitted walkthrough shows Submitted and the score count. The items and the key are not on this page."

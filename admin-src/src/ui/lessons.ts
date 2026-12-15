@@ -15,6 +15,16 @@ export type LessonDraft = {
   requirePre: boolean;
 };
 
+function springLessonHref(pack: PublishedLesson, index: number): string {
+  if (!pack.linked && pack.lessonId === "spring-technology@2027") return "";
+  if (pack.lessonId.startsWith("ment-")) {
+    return `https://5ninefish.github.io/lesson-quiz/lessons/${pack.slug}/`;
+  }
+  if (!pack.lessonId) return "";
+  const number = String(index + 1).padStart(2, "0");
+  return `https://5ninefish.github.io/lesson-quiz/lessons/spring-2027/pack.html?id=${number}`;
+}
+
 export function renderLessons(
   main: HTMLElement,
   snap: DashboardSnapshot,
@@ -56,6 +66,26 @@ export function renderLessons(
         ? "Instructor-led"
         : (!Number.isNaN(openMs) && openMs > kickoffMs ? "Upcoming" : "Open");
       card.append(el("p", { class: "walkthrough-release" }, releaseWord));
+      const actions = el("p", { class: "lesson-open" });
+      const href = springLessonHref(pack, index);
+      if (href) {
+        const openLesson = el("a", { href, id: `open-lesson-${pack.slug}` }, "Open lesson") as HTMLAnchorElement;
+        openLesson.target = "_blank";
+        openLesson.rel = "noopener";
+        actions.append(openLesson);
+      }
+      if (pack.assessmentId) {
+        for (const phase of ["PRE", "POST"] as const) {
+          const testLink = el("a", {
+            href: `../index.html?program=${encodeURIComponent(programId)}&test=${encodeURIComponent(pack.assessmentId)}&phase=${phase}`,
+            id: `open-${phase.toLowerCase()}-${pack.slug}`,
+          }, `Open ${phase}`) as HTMLAnchorElement;
+          testLink.target = "_blank";
+          testLink.rel = "noopener";
+          actions.append(document.createTextNode(" "), testLink);
+        }
+      }
+      card.append(actions);
     }
     const enable = el("input", { type: "checkbox", id: `lesson-on-${pack.slug}` }) as HTMLInputElement;
     enable.checked = !!row?.enabled;

@@ -7,6 +7,7 @@ import {
   PREVIEW_STORAGE_KEY,
   SPRING_OUTLINE,
   activityCanOpen,
+  withSpringSchedule,
   applyRecordedAttempts,
   buildStaffPreview,
   lessonHrefForOrigin,
@@ -93,6 +94,18 @@ describe("spring course outline", () => {
     expect(sort?.topics[0].status).toBe("met");
     expect(activityCanOpen(sort)).toBe(false);
     expect(merged.find((item: any) => item.number === "12")?.availability).toBe("not_assigned");
+    const scheduled = withSpringSchedule([], [], "2027-01-16T20:00:00.000Z");
+    const visible = mergeCourse(SPRING_OUTLINE, scheduled.lessons, scheduled.tests);
+    for (const number of ["05", "08", "12"]) {
+      const item = visible.find((row: any) => row.number === number);
+      expect(item?.availability).toBe("open");
+      expect(item?.lesson?.url).toContain("/lessons/ment-");
+      expect(item?.pre.state).toBe("open");
+      expect(item?.post.state).toBe("upcoming");
+    }
+    expect(visible.find((row: any) => row.number === "02")?.availability).toBe("instructor-led");
+    expect(visible.find((row: any) => row.number === "01")?.assessmentId).toBe("");
+    expect(visible.find((row: any) => row.number === "06")?.pre.state).toBe("no_assessment");
     expect(merged.find((item: any) => item.number === "02")?.availability).toBe("instructor-led");
     expect(merged.find((item: any) => item.number === "04")?.draft).toBe(true);
     expect(merged.find((item: any) => item.number === "05")?.draft).toBe(false);
