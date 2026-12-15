@@ -1,6 +1,6 @@
 import type { AttemptView, DashboardSnapshot, ProgramSummary, ProgramTestView, ProgramView } from "../types";
 import { missingTestsForProgram } from "../missing/calculate";
-import { WALKTHROUGH_PROGRAM_ID, walkthroughTestsForMissing } from "../spring/walkthrough";
+import { WALKTHROUGH_PROGRAM_ID, walkthroughTestsForMissing } from "../spring/schedule";
 import { instructorProgramUrl, studentProgramUrl } from "./urls";
 
 function testsForMissing(programId: string, tests: ProgramTestView[]): ProgramTestView[] {

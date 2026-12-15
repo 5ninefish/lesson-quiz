@@ -1,5 +1,4 @@
 import "./style.css";
-import "./kickoff/kickoff.css";
 import { PROGRAM } from "./config";
 import { clearAccessToken, initTokenClient, oauthConfigured, waitForGoogleSignIn } from "./auth/google-token";
 import { loadRawWorkbook, loadWorkbookMeta } from "./google/sheets-client";
@@ -22,10 +21,6 @@ import type { LessonDraft } from "./ui/lessons";
 import { confirmDialog } from "./ui/dialogs";
 import { clearStaySignedIn } from "./ui/relogin-warning";
 import { PREVIEW_STORAGE_KEY, buildStaffPreview } from "../../lessons/spring-2027/course.mjs";
-import { WALKTHROUGH_PROGRAM_ID, applySpringWalkthrough, applyWalkthroughRecords, type WalkthroughAttemptRecord } from "./spring/walkthrough";
-import { observedWorkbook } from "./fixtures/observed";
-import { renderKickoffMain } from "./kickoff/render";
-import { initialState, preIds, reduce, type Action, type KickoffState } from "./kickoff/model";
 
 let screen: Screen = "programs";
 let snap: DashboardSnapshot | null = null;
@@ -36,11 +31,9 @@ let writeEnabled = false;
 let selectedProgramId: string = PROGRAM.legacyDefaultProgramId;
 let wizard: WizardState | null = null;
 let query = "";
-let walkthroughMode = false;
-let kickoffState: KickoffState = initialState("instructor");
 let banner: { kind: "ok" | "warn" | "err"; text: string } | null = {
   kind: "warn",
-  text: "Sign in with UH Google to read the live student workbook, or open Spring walkthrough for tomorrow's synthetic staff session.",
+  text: "Sign in with UH Google to read the live student workbook.",
 };
 
 function paint(): void {
@@ -58,44 +51,23 @@ function paint(): void {
     onNav: (s) => {
       if (s === "wizard" && !wizard) wizard = emptyWizard();
       screen = s;
-      prepareKickoffNav(s);
-      if (walkthroughMode) {
-        void reloadWalkthrough();
-        return;
-      }
       paint();
     },
     onSearch: (q) => {
       query = q;
     },
     onRefresh: () => {
-      if (walkthroughMode) {
-        void reloadWalkthrough("Walkthrough records reloaded. The live workbook was not opened.");
-        return;
-      }
-      if (account === "demo") {
-        banner = { kind: "warn", text: "This session is synthetic. Refresh does not open the live workbook." };
-        paint();
-        return;
-      }
       void refreshLive();
     },
-    onDemo: () => {
-      void loadDemo();
-    },
-    onSpringWalkthrough: () => {
-      void loadSpringWalkthrough();
-    },
-    onResetWalkthrough: () => {
-      void resetWalkthroughData();
-    },
+    onDemo: () => {},
+    onSpringWalkthrough: () => {},
+    onResetWalkthrough: () => {},
     onSignIn: () => {
       void startSignIn();
     },
     onSignOut: () => {
       clearStaySignedIn();
       clearAccessToken();
-      walkthroughMode = false;
       snap = null;
       account = "";
       canEdit = false;
@@ -108,17 +80,10 @@ function paint(): void {
       paint();
     },
     onPreviewStudent: () => {
-      if (walkthroughMode) {
-        applyKickoff({ type: "enterPreview" });
-        return;
-      }
       openStudentSite();
     },
     onOpenStudentSite: () => {
       openStudentSite();
-    },
-    onRenderKickoff: (main, which) => {
-      renderKickoffMain(main, kickoffView(which), applyKickoff);
     },
     onWizardChange: (w) => {
       wizard = w;
@@ -877,72 +842,6 @@ async function startSignIn(): Promise<void> {
   client.requestAccessToken({ prompt: "select_account" });
 }
 
-async function readWalkthroughRecords(): Promise<WalkthroughAttemptRecord[]> {
-  const res = await fetch("/staff-private/progress");
-  if (!res.ok) throw new Error("progress");
-  const data = await res.json();
-  const rows = Array.isArray(data.attempts) ? data.attempts : [];
-  return rows.filter((row: WalkthroughAttemptRecord) => row && typeof row.username === "string" && typeof row.lesson === "string");
-}
-
-async function reloadWalkthrough(note?: string): Promise<void> {
-  const base = applySpringWalkthrough(buildSnapshot(observedWorkbook()));
-  try {
-    const records = await readWalkthroughRecords();
-    snap = applyWalkthroughRecords(base, records);
-  } catch {
-    snap = base;
-    banner = { kind: "warn", text: "Walkthrough records did not load. The live workbook was not opened." };
-    paint();
-    return;
-  }
-  if (note) banner = { kind: "ok", text: note };
-  paint();
-}
-
-async function loadSpringWalkthrough(): Promise<void> {
-  walkthroughMode = true;
-  bookName = "Spring 2027 staff walkthrough (synthetic; not a Google Sheet)";
-  account = "demo";
-  canEdit = false;
-  writeEnabled = false;
-  selectedProgramId = WALKTHROUGH_PROGRAM_ID;
-  screen = sectionFromHash() || "roster";
-  prepareKickoffNav(screen);
-  banner = {
-    kind: "ok",
-    text: "Synthetic Spring 2027 cohort. Jan 16, releases, people, and missing PREs are sections of this dashboard. Preview as student stays on this page. Student site opens the student dashboard. The live workbook is not opened.",
-  };
-  await reloadWalkthrough();
-}
-
-async function resetWalkthroughData(): Promise<void> {
-  if (!walkthroughMode) return;
-  try {
-    const res = await fetch("/staff-private/reset", { method: "POST" });
-    if (!res.ok) throw new Error("reset");
-  } catch {
-    banner = { kind: "err", text: "Walkthrough reset did not run. The live workbook was not opened." };
-    paint();
-    return;
-  }
-  await reloadWalkthrough("Walkthrough data restored to the seed. The live workbook was not opened.");
-}
-
-async function loadDemo(): Promise<void> {
-  walkthroughMode = false;
-  snap = buildSnapshot(observedWorkbook());
-  bookName = "Demo (synthetic; not a Google Sheet)";
-  account = "demo";
-  canEdit = false;
-  writeEnabled = false;
-  selectedProgramId = snap.programs.find((p) => p.status === "ACTIVE")?.programId || PROGRAM.legacyDefaultProgramId;
-  banner = {
-    kind: "ok",
-    text: `Demo loaded for staff walkthrough. ${snap.programs.length} programs, ${snap.students.length} students. Not the Hōkūlani book.`,
-  };
-  paint();
-}
 
 async function refreshLive(keepBanner = false): Promise<DashboardSnapshot | null> {
   try {
@@ -973,67 +872,6 @@ async function refreshLive(keepBanner = false): Promise<DashboardSnapshot | null
   return snap;
 }
 
-function sectionFromHash(): Screen | null {
-  const hash = window.location.hash.replace("#", "");
-  if (hash === "jan16" || hash === "people" || hash === "releases" || hash === "missing") return hash;
-  return null;
-}
-
-function sectionForKickoff(state: KickoffState): Screen | null {
-  if (state.mode === "preview") return "jan16";
-  if (state.screen === "people") return "people";
-  if (state.screen === "progress") return "missing";
-  if (state.screen === "release") return "releases";
-  if (state.screen === "home" || state.screen === "modules" || state.screen === "item") return "jan16";
-  if (state.screen === "student-home" || state.screen === "student-modules" || state.screen === "student-tests" || state.screen === "student-fixture") return "jan16";
-  return null;
-}
-
-function prepareKickoffNav(next: Screen): void {
-  if (next === "jan16") {
-    if (kickoffState.mode === "preview") return;
-    if (kickoffState.screen !== "home" && kickoffState.screen !== "modules" && kickoffState.screen !== "item") {
-      kickoffState = reduce(kickoffState, { type: "nav", screen: "modules" });
-    }
-    return;
-  }
-  if (next === "people") {
-    kickoffState = reduce(kickoffState, { type: "nav", screen: "people" });
-    return;
-  }
-  if (next === "missing") {
-    kickoffState = reduce(kickoffState, { type: "nav", screen: "progress" });
-    return;
-  }
-  if (next === "releases" && !kickoffState.release) {
-    const id = preIds()[0];
-    if (id) kickoffState = reduce(kickoffState, { type: "openRelease", assignmentId: id });
-  }
-}
-
-function kickoffView(which: Screen): KickoffState {
-  if (which === "jan16") {
-    if (kickoffState.mode === "preview") return kickoffState;
-    const sub = kickoffState.screen;
-    const keep = sub === "home" || sub === "modules" || sub === "item" ? sub : "modules";
-    return { ...kickoffState, mode: "instructor", screen: keep };
-  }
-  if (which === "people") return { ...kickoffState, mode: "instructor", screen: "people" };
-  if (which === "releases") return { ...kickoffState, mode: "instructor", screen: "release" };
-  if (which === "missing") return { ...kickoffState, mode: "instructor", screen: "progress" };
-  return kickoffState;
-}
-
-function applyKickoff(action: Action): void {
-  const focusId = action.type === "setPeopleReview"
-    ? `people-review-${action.kind}`
-    : (document.activeElement instanceof HTMLElement ? document.activeElement.id : "");
-  kickoffState = reduce(kickoffState, action);
-  const next = sectionForKickoff(kickoffState);
-  if (next) screen = next;
-  paint();
-  if (focusId) document.getElementById(focusId)?.focus();
-}
 
 function openStudentSite(): void {
   if (!snap || !selectedProgramId) {
@@ -1055,16 +893,5 @@ function openStudentSite(): void {
   window.open(url.toString(), "hokulani-student-preview");
 }
 
-async function detectWalkthroughHost(): Promise<void> {
-  try {
-    const res = await fetch("/staff-private/mode", { cache: "no-store" });
-    if (!res.ok) return;
-    const data = await res.json();
-    if (data && data.walkthrough === true) await loadSpringWalkthrough();
-  } catch {
-    /* This host is not the staff walkthrough. */
-  }
-}
 
 paint();
-void detectWalkthroughHost();

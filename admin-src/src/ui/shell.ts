@@ -328,10 +328,6 @@ function mountChrome(): void {
   const ops = el("div", { class: "ops" });
   const cheat = el("button", { type: "button", id: "btn-cheat-sheet", class: "help-btn" }, "Cheat sheet");
   cheat.onclick = () => openHelp("start");
-  const demo = el("button", { type: "button", id: "btn-demo" }, "Load demo workbook");
-  demo.onclick = () => onDemoCb();
-  const walkthrough = el("button", { type: "button", id: "btn-spring-walkthrough", class: "primary" }, "Spring walkthrough");
-  walkthrough.onclick = () => onSpringWalkthroughCb();
   const signin = el("button", { type: "button", class: "primary", id: "btn-signin" }, "Sign in with UH Google");
   signin.onclick = () => onSignInCb();
   const refresh = el("button", { type: "button", id: "btn-refresh" }, "Refresh");
@@ -344,7 +340,7 @@ function mountChrome(): void {
   previewStudent.onclick = () => onPreviewStudentCb();
   const studentSite = el("button", { type: "button", id: "btn-student-site" }, "Student site");
   studentSite.onclick = () => onOpenStudentSiteCb();
-  ops.append(cheat, walkthrough, demo, previewStudent, studentSite, signin, refresh, edit, signout);
+  ops.append(cheat, previewStudent, studentSite, signin, refresh, edit, signout);
   header.append(brandRow, ops);
   app.append(header);
 
@@ -357,10 +353,8 @@ function mountChrome(): void {
     ["programs", "Programs"],
     ["overview", "Overview"],
     ["roster", "Roster"],
-    ["jan16", "Jan 16"],
     ["lessons", "Lessons & tests"],
     ["releases", "Releases"],
-    ["people", "People"],
     ["attempts", "Attempts"],
     ["results", "Results"],
     ["missing", "Missing work"],

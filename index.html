@@ -1504,7 +1504,8 @@ function renderLessonGrid() {
   }
 
   const springSection = section === 'home' || section === 'course' || section === 'lessons' || section === 'tests';
-  if (springSection && window.HokuDash && window.HokuSpring) {
+  const springCohort = window.HokuSpring && window.HokuSpring.isSpringProgram && window.HokuSpring.isSpringProgram(state.programId);
+  if (springSection && window.HokuDash && window.HokuSpring && springCohort) {
     if (section === 'tests') window.HokuDash.renderTests(grid);
     else window.HokuDash.renderOutline(grid, section === 'home' ? 'home' : 'course');
     return;

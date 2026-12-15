@@ -1,6 +1,6 @@
 import type { DashboardSnapshot } from "../types";
 import { PUBLISHED_LESSONS, type PublishedLesson } from "../teaching";
-import { SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_KICKOFF, WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
+import { SPRING_INSTRUCTOR_LESSONS, usesSpringSchedule, WALKTHROUGH_KICKOFF } from "../spring/schedule";
 import { lessonRecords, lessonWorkText } from "../reports/lesson-status";
 import { el } from "./dom";
 import { infoDialog } from "./dialogs";
@@ -35,7 +35,7 @@ export function renderLessons(
 
   const saved = new Map(snap.programLessons.filter((row) => row.programId === programId).map((row) => [row.lessonId, row]));
   const catalog = new Map(snap.lessonCatalog.map((row) => [row.lessonId, row]));
-  const packs: PublishedLesson[] = programId === WALKTHROUGH_PROGRAM_ID ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
+  const packs: PublishedLesson[] = usesSpringSchedule(programId) ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
   const form = el("div", { id: "lesson-editor" });
   packs.forEach((pack, index) => {
     const row = saved.get(pack.lessonId);
@@ -45,11 +45,11 @@ export function renderLessons(
     const status = recorded ? recorded.status : "not registered";
     const link = pack.linked
       ? `PRE and POST use ${pack.assessmentId}.`
-      : packs === SPRING_INSTRUCTOR_LESSONS
+      : usesSpringSchedule(programId)
         ? (pack.lessonId === "spring-technology@2027" ? "Instructor-led. No self-paced activity and no test." : "No assessment.")
         : "No official assessment is linked. SCI-CORAL stays the 3D printing bank.";
     card.append(el("p", { class: "muted" }, `${pack.lessonId} · version ${pack.version} · catalog ${status}. ${link}`));
-    if (programId === WALKTHROUGH_PROGRAM_ID) {
+    if (usesSpringSchedule(programId)) {
       const kickoffMs = Date.parse(WALKTHROUGH_KICKOFF);
       const openMs = Date.parse(row?.openAt || "");
       const releaseWord = pack.lessonId === "spring-technology@2027"

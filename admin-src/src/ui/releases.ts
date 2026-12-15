@@ -1,6 +1,6 @@
 import { formatHst, phaseOf, secondsToMinutes } from "../programs/ids";
 import { releaseMutation } from "../releases/mutations";
-import { WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
+import { usesSpringSchedule } from "../spring/schedule";
 import type { DashboardSnapshot, MutationPreview, ProgramTestView } from "../types";
 import { effectiveReleaseWindow } from "../workbook/release-windows";
 import { confirmDialog } from "./dialogs";
@@ -35,12 +35,12 @@ export function renderReleases(
   onWindow?: (request: ReleaseWindowRequest) => void,
 ): void {
   pageHeading(main, "Releases", "releases");
-  if (programId === WALKTHROUGH_PROGRAM_ID) {
+  if (usesSpringSchedule(programId)) {
     main.append(
       el(
         "p",
         {},
-        "Jan 16 kickoff: the ten PREs are Open. POSTs are Upcoming. Later lessons are Upcoming on Lessons & tests. Technology stays Instructor-led. This demo cohort does not change live release rules.",
+        "Spring dates come from this cohort's workbook rows. A makeup window can cover the cohort, one section, or one named student. Technology stays instructor-led and has no test.",
       ),
     );
   }

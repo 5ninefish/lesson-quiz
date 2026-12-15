@@ -1,24 +1,16 @@
 import type { AttemptView, DashboardSnapshot, ProgramLessonView, ProgramTestView, ProgramView, ResultView, StudentView } from "../types";
 import { TEST_IDS, type TestId } from "../ids";
-import type { PublishedLesson } from "../teaching";
 import { bestCompleteScores } from "../reports/best-scores";
 import { missingTestsForProgram } from "../missing/calculate";
-
-export const WALKTHROUGH_PROGRAM_ID = "spring-2027-walkthrough";
-
-/** Same staff form id for PRE and POST. No items and no keys. */
-export const WALKTHROUGH_ASSESSMENTS: ReadonlyArray<{ testId: TestId; title: string }> = [
-  { testId: "COL-APP", title: "College Application & Resume Building" },
-  { testId: "COL-PS", title: "Personal Statement" },
-  { testId: "MENT-INT", title: "Interviews for Internship, Scholarship, or Work" },
-  { testId: "COL-PAY", title: "Ways to Pay for College" },
-  { testId: "MENT-SORT", title: "Explore STEM Interests & Career Card Sort" },
-  { testId: "MENT-SCI", title: "What Does a Scientist Look Like?" },
-  { testId: "COL-PRE", title: "STEM Pre-requisite & Course Planning" },
-  { testId: "COL-CAREER", title: "STEM Career Development at College" },
-  { testId: "COL-SERV", title: "Campus Student Service Program" },
-  { testId: "COL-EARLY", title: "Early College and Dual Enrollment Program" },
-];
+export {
+  SPRING_INSTRUCTOR_LESSONS,
+  SPRING_PROGRAM_ID,
+  usesSpringSchedule,
+  WALKTHROUGH_ASSESSMENTS,
+  WALKTHROUGH_KICKOFF,
+  WALKTHROUGH_PROGRAM_ID,
+} from "./schedule";
+import { SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_ASSESSMENTS, WALKTHROUGH_KICKOFF, WALKTHROUGH_PROGRAM_ID, walkthroughTestsForMissing } from "./schedule";
 
 /** Lesson numbers that have a staff form. Kept in step with the student outline. */
 export const WALKTHROUGH_LESSON_TESTS: Record<string, TestId> = {
@@ -34,35 +26,11 @@ export const WALKTHROUGH_LESSON_TESTS: Record<string, TestId> = {
   "17": "COL-EARLY",
 };
 
-/** Instructor list, same order as the student course. Technology is instructor-led and has no test. */
-export const SPRING_INSTRUCTOR_LESSONS: PublishedLesson[] = [
-  { lessonId: "spring-goal-setting@2027", title: "Goal Setting (Hōkūlani Mindset)", version: "2027-staff", slug: "spring-goal-setting", assessmentId: "", linked: false, topicCount: 5 },
-  { lessonId: "spring-technology@2027", title: "Technology for Learning and Internship Work", version: "2027-staff", slug: "spring-technology", assessmentId: "", linked: false, topicCount: 0 },
-  { lessonId: "spring-college-app@2027", title: "College Application & Resume Building", version: "2027-staff", slug: "spring-college-app", assessmentId: "COL-APP", linked: true, topicCount: 3 },
-  { lessonId: "spring-personal-statement@2027", title: "Personal Statement", version: "2027-staff", slug: "spring-personal-statement", assessmentId: "COL-PS", linked: true, topicCount: 2 },
-  { lessonId: "ment-interviews@2026-10", title: "Interviews for Internship, Scholarship, or Work", version: "2026-10", slug: "ment-interviews", assessmentId: "MENT-INT", linked: true, topicCount: 8 },
-  { lessonId: "spring-internship-intro@2027", title: "Intro to Hōkūlani Internship", version: "2027-staff", slug: "spring-internship-intro", assessmentId: "", linked: false, topicCount: 5 },
-  { lessonId: "spring-ways-to-pay@2027", title: "Ways to Pay for College", version: "2027-staff", slug: "spring-ways-to-pay", assessmentId: "COL-PAY", linked: true, topicCount: 5 },
-  { lessonId: "ment-card-sort@2026-10", title: "Explore STEM Interests & Career Card Sort", version: "2026-10", slug: "ment-card-sort", assessmentId: "MENT-SORT", linked: true, topicCount: 8 },
-  { lessonId: "spring-needs-team@2027", title: "Internship Project, Understand My Needs, and Meet My Team", version: "2027-staff", slug: "spring-needs-team", assessmentId: "", linked: false, topicCount: 3 },
-  { lessonId: "spring-presentation@2027", title: "Presentation Content & Formats", version: "2027-staff", slug: "spring-presentation", assessmentId: "", linked: false, topicCount: 2 },
-  { lessonId: "spring-required-forms@2027", title: "Required Forms", version: "2027-staff", slug: "spring-required-forms", assessmentId: "", linked: false, topicCount: 2 },
-  { lessonId: "ment-scientist@2026-10", title: "What Does a Scientist Look Like?", version: "2026-10", slug: "ment-scientist", assessmentId: "MENT-SCI", linked: true, topicCount: 8 },
-  { lessonId: "spring-stem-culture@2027", title: "STEM in Native Hawaiian Culture", version: "2027-staff", slug: "spring-stem-culture", assessmentId: "", linked: false, topicCount: 6 },
-  { lessonId: "spring-stem-prereq@2027", title: "STEM Pre-requisite & Course Planning", version: "2027-staff", slug: "spring-stem-prereq", assessmentId: "COL-PRE", linked: true, topicCount: 2 },
-  { lessonId: "spring-stem-career@2027", title: "STEM Career Development at College", version: "2027-staff", slug: "spring-stem-career", assessmentId: "COL-CAREER", linked: true, topicCount: 4 },
-  { lessonId: "spring-student-services@2027", title: "Campus Student Service Program", version: "2027-staff", slug: "spring-student-services", assessmentId: "COL-SERV", linked: true, topicCount: 2 },
-  { lessonId: "spring-early-college@2027", title: "Early College and Dual Enrollment Program", version: "2027-staff", slug: "spring-early-college", assessmentId: "COL-EARLY", linked: true, topicCount: 4 },
-];
-
 const SYNTHETIC = [
   ["synthetic.student", "synthetic.student@example.edu"],
   ["synthetic.two", "synthetic.two@example.edu"],
   ["synthetic.three", "synthetic.three@example.edu"],
 ] as const;
-
-/** Jan 16 kickoff clock for this demo cohort only. Later dates stay upcoming. */
-export const WALKTHROUGH_KICKOFF = "2027-01-16T10:00:00.000Z";
 
 /** First session after kickoff. Lessons omitted here are open at kickoff. Technology is not in this map. */
 const LATER_LESSON_OPEN_AT: Record<string, string> = {
@@ -87,9 +55,7 @@ const POST_OPEN_AT: Record<string, string> = {
   "COL-EARLY": "2027-02-10T10:00:00.000Z",
 };
 
-export function walkthroughTestsForMissing<T extends { state: string }>(tests: T[]): T[] {
-  return tests.filter((test) => test.state === "open");
-}
+export { walkthroughTestsForMissing } from "./schedule";
 
 export const WALKTHROUGH_USERNAMES = SYNTHETIC.map(([username]) => username);
 

@@ -314,7 +314,7 @@ describe("spring staff walkthrough", () => {
     expect(lessonsMain.textContent).toContain("Open");
     const releaseMain = document.createElement("div");
     renderReleases(releaseMain, snap, WALKTHROUGH_PROGRAM_ID, false, "walkthrough", () => {});
-    expect(releaseMain.textContent).toContain("Jan 16 kickoff");
+    expect(releaseMain.textContent).toContain("Technology stays instructor-led");
     expect(releaseMain.textContent).toContain("Upcoming");
     expect((releaseMain.textContent || "").split("Upcoming").length - 1).toBeGreaterThan(9);
     const overviewMain = document.createElement("div");
@@ -343,24 +343,15 @@ expect(server).not.toMatch(/\["[abcd]"/);
   });
 });
 
-describe("spring walkthrough sign-in stays off the live workbook", () => {
-  it("opens Spring walkthrough without Google or a workbook read", () => {
+describe("production sign-in reads the live workbook", () => {
+  it("does not start a synthetic session", () => {
     const main = readFileSync("admin-src/src/main.ts", "utf8");
-    const start = main.indexOf("async function loadSpringWalkthrough");
-    const end = main.indexOf("async function resetWalkthroughData");
-    const fn = main.slice(start, end);
-    expect(start).toBeGreaterThan(-1);
-    expect(fn).toContain("reloadWalkthrough");
-    expect(fn).not.toContain("loadRawWorkbook");
-    expect(fn).not.toMatch(/loadRawWorkbook|refreshLive|waitForGoogleSignIn|sheets\.googleapis/);
-    const reload = main.slice(main.indexOf("async function reloadWalkthrough"), main.indexOf("async function loadSpringWalkthrough"));
-    expect(reload).toContain("applySpringWalkthrough");
-    expect(reload).toContain("readWalkthroughRecords");
-    expect(reload).toContain("The live workbook was not opened.");
-    expect(reload).not.toMatch(/loadRawWorkbook|sheets\.googleapis/);
-    const reader = main.slice(main.indexOf("async function readWalkthroughRecords"), main.indexOf("async function reloadWalkthrough"));
-    expect(reader).toContain("/staff-private/progress");
-    expect(reader).not.toMatch(/loadRawWorkbook|sheets\.googleapis|accounts\.google/);
+    expect(main).not.toContain("loadSpringWalkthrough");
+    expect(main).not.toContain("applySpringWalkthrough");
+    expect(main).not.toContain("observedWorkbook");
+    expect(main).not.toContain("synthetic.student");
+    expect(main).toContain("waitForGoogleSignIn");
+    expect(main).toContain("loadRawWorkbook");
   });
 });
 

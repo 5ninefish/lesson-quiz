@@ -3,7 +3,7 @@ import { phaseOf } from "../programs/ids";
 import { bestCompleteScores, formatScore } from "../reports/best-scores";
 import { lessonRecords, lessonWorkText, type LessonRecord } from "../reports/lesson-status";
 import { PUBLISHED_LESSONS, type PublishedLesson } from "../teaching";
-import { SPRING_INSTRUCTOR_LESSONS, WALKTHROUGH_PROGRAM_ID } from "../spring/walkthrough";
+import { SPRING_INSTRUCTOR_LESSONS, usesSpringSchedule } from "../spring/schedule";
 import type { DashboardSnapshot } from "../types";
 import { infoDialog } from "./dialogs";
 import { el } from "./dom";
@@ -118,7 +118,7 @@ export function renderOverview(
   onRescope: () => void,
 ): void {
   const program = snap.programs.find((item) => item.programId === programId);
-  activePacks = programId === WALKTHROUGH_PROGRAM_ID ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
+  activePacks = usesSpringSchedule(programId) ? SPRING_INSTRUCTOR_LESSONS : PUBLISHED_LESSONS;
   const records = lessonRecords({
     programId,
     students: snap.programStudents,

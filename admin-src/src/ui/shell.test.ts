@@ -147,9 +147,11 @@ describe("search input", () => {
     (document.querySelector("#dialog-overlay button") as HTMLButtonElement).click();
   });
 
-  it("keeps the demo button for staff walkthrough", () => {
+  it("keeps UH sign-in and does not offer a synthetic session", () => {
     opts({ snap: null, screen: "programs", account: "" });
-    expect(document.getElementById("btn-demo")).toBeTruthy();
+    expect(document.getElementById("btn-demo")).toBeNull();
+    expect(document.getElementById("btn-spring-walkthrough")).toBeNull();
+    expect(document.querySelector('#nav button[data-screen="jan16"]')).toBeNull();
     expect((document.getElementById("btn-signin") as HTMLButtonElement).style.display).not.toBe("none");
   });
 
@@ -240,10 +242,10 @@ describe("search input", () => {
 
   it("offers the spring walkthrough and keeps demo roster preview from writing", () => {
     opts();
-    expect(document.getElementById("btn-spring-walkthrough")).toBeTruthy();
-    expect(document.getElementById("btn-jan16-kickoff")).toBeNull();
-    expect(document.querySelector('#nav button[data-screen="jan16"]')?.textContent).toBe("Jan 16");
-    expect(document.querySelector('#nav button[data-screen="people"]')?.textContent).toBe("People");
+    expect(document.getElementById("btn-spring-walkthrough")).toBeNull();
+    expect(document.getElementById("btn-demo")).toBeNull();
+    expect(document.querySelector('#nav button[data-screen="jan16"]')).toBeNull();
+    expect(document.querySelector('#nav button[data-screen="people"]')).toBeNull();
     expect(document.querySelector('#nav button[data-screen="releases"]')?.textContent).toBe("Releases");
     expect(document.querySelector('#nav button[data-screen="missing"]')?.textContent).toBe("Missing work");
     expect(document.getElementById("roster-csv")).toBeTruthy();
