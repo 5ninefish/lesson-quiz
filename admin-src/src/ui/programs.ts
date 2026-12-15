@@ -1,4 +1,5 @@
 import { PROGRAM, workbookUrl } from "../config";
+import { isStaffClutterProgram } from "../programs/ids";
 import { summarizeProgram } from "../programs/summaries";
 import { instructorProgramUrl, studentProgramUrl } from "../programs/urls";
 import type { DashboardSnapshot, ProgramView } from "../types";
@@ -90,7 +91,7 @@ export function renderPrograms(
     }
   }
 
-  for (const program of snap.programs) {
+  for (const program of snap.programs.filter((item) => !isStaffClutterProgram(item))) {
     const sum = summarizeProgram(snap, program);
     const card = el("section", { class: "program-card" });
     if (program.programId === selectedProgramId) card.classList.add("selected");

@@ -19,6 +19,17 @@ export function isValidProgramId(raw: string | null | undefined): boolean {
   return PROGRAM_ID_RE.test(id);
 }
 
+/** Practice rows that are not a real cohort. They stay in the workbook and off the staff list. */
+export function isStaffClutterProgram(program: { programId: string; programName: string }): boolean {
+  const id = normalizeProgramId(program.programId);
+  const name = String(program.programName || "").trim().toLowerCase();
+  if (id === "preview" || name === "preview") return true;
+  if (name.startsWith("teaching")) return true;
+  if (/^walk\s*a$/.test(name) || /^walk\s*b$/.test(name)) return true;
+  if (id === "walk-a" || id === "walk-b") return true;
+  return false;
+}
+
 export function suggestProgramId(name: string): string {
   return name
     .trim()

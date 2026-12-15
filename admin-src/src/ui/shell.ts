@@ -1,7 +1,7 @@
 import { PROGRAM } from "../config";
 import { TEST_TITLES } from "../ids";
 import { bestCompleteScores, formatScore } from "../reports/best-scores";
-import { phaseOf } from "../programs/ids";
+import { isStaffClutterProgram, phaseOf } from "../programs/ids";
 import { filterSnapshot } from "../programs/summaries";
 import type { DashboardSnapshot, LaunchPlan, MutationPreview } from "../types";
 import { toCsv, downloadCsv } from "../csv";
@@ -762,8 +762,9 @@ export function renderShell(opts: ShellOpts): void {
   const picker = document.getElementById("program-picker") as HTMLSelectElement | null;
   if (picker) {
     picker.replaceChildren();
-    if (opts.snap?.programs.length) {
-      for (const p of opts.snap.programs) {
+    const visiblePrograms = opts.snap?.programs.filter((item) => !isStaffClutterProgram(item)) || [];
+    if (visiblePrograms.length) {
+      for (const p of visiblePrograms) {
         const o = document.createElement("option");
         o.value = p.programId;
         o.textContent = `${p.programName} (${p.status})`;

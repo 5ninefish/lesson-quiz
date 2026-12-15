@@ -3,7 +3,7 @@ import { observedWorkbook } from "../fixtures/observed";
 import { missingTestsForProgram } from "../missing/calculate";
 import { emailContainsForbiddenDate, missingEmailBody, missingEmailSubject, REQUIRED_SENTENCE } from "../missing/email-template";
 import { buildSnapshot } from "../workbook/snapshot";
-import { isValidProgramId, minutesToSeconds, normalizeProgramId, suggestProgramId } from "./ids";
+import { isStaffClutterProgram, isValidProgramId, minutesToSeconds, normalizeProgramId, suggestProgramId } from "./ids";
 import { buildLaunchPlan, defaultDraft, verifyLaunch } from "./launcher";
 import { resolveStudentProgram } from "./memberships";
 import { releaseMutation, verifyCells } from "./mutations";
@@ -26,6 +26,21 @@ describe("program ids", () => {
     expect(isValidProgramId("bad_id")).toBe(false);
     expect(isValidProgramId("Summer 2026")).toBe(false);
     expect(suggestProgramId("Hōkūlani Fall 2026")).toBe("hokulani-fall-2026");
+  });
+
+  it("hides practice cohorts from the staff list", () => {
+    const clutter = [
+      ["preview", "Preview"],
+      ["walk-a", "Walk A"],
+      ["walk-b", "Walk B"],
+      ["teach-cs", "Teaching Computer Science"],
+      ["teach-field", "Teaching field lessons"],
+    ];
+    for (const [programId, programName] of clutter) {
+      expect(isStaffClutterProgram({ programId, programName })).toBe(true);
+    }
+    expect(isStaffClutterProgram({ programId: "tier-2-spring-2027", programName: "Tier 2 Spring 2027" })).toBe(false);
+    expect(isStaffClutterProgram({ programId: "spring-2027-walkthrough", programName: "Spring 2027 staff walkthrough" })).toBe(false);
   });
 });
 
