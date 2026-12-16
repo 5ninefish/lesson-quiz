@@ -365,16 +365,16 @@ document.addEventListener('DOMContentLoaded', hokulaniPaintTheme);
   .hidden { display: none !important; }
 
   #portal {
-    --hk-bg: light-dark(#f5f4ef, #151c20);
-    --hk-panel: light-dark(#ffffff, #20292f);
-    --hk-ink: light-dark(#17302f, #e5eee9);
-    --hk-muted: light-dark(#566966, #b0c2bb);
-    --hk-line: light-dark(#dce3de, #3c4e4b);
-    --hk-soft: light-dark(#eaf2ed, #2b3b34);
-    --hk-action: light-dark(#145b4c, #9dd7c0);
-    --hk-onaction: light-dark(#ffffff, #102c23);
-    --hk-warn: light-dark(#80501a, #f0ca8b);
-    --hk-warnbg: light-dark(#fff3dd, #3d3425);
+    --hk-bg: #151c20;
+    --hk-panel: #20292f;
+    --hk-ink: #e5eee9;
+    --hk-muted: #b0c2bb;
+    --hk-line: #3c4e4b;
+    --hk-soft: #2b3b34;
+    --hk-action: #9dd7c0;
+    --hk-onaction: #102c23;
+    --hk-warn: #f0ca8b;
+    --hk-warnbg: #3d3425;
     color: var(--hk-ink);
     background: var(--hk-bg);
     color-scheme: dark;
@@ -382,7 +382,19 @@ document.addEventListener('DOMContentLoaded', hokulaniPaintTheme);
     display: flex;
     flex-direction: column;
   }
-  html[data-theme="light"] #portal { color-scheme: light; }
+  html[data-theme="light"] #portal {
+    color-scheme: light;
+    --hk-bg: #f5f4ef;
+    --hk-panel: #ffffff;
+    --hk-ink: #17302f;
+    --hk-muted: #566966;
+    --hk-line: #dce3de;
+    --hk-soft: #eaf2ed;
+    --hk-action: #145b4c;
+    --hk-onaction: #ffffff;
+    --hk-warn: #80501a;
+    --hk-warnbg: #fff3dd;
+  }
   html[data-theme="dark"] body { background: #151c20; }
   html[data-theme="dark"] .card { background: #20292f; border-color: #3c4e4b; color: #e5eee9; }
   html[data-theme="dark"] .card p { color: #b0c2bb; }
@@ -492,6 +504,7 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
 
 <div class="card" id="staff-practice-status" role="status">
   <p id="staff-practice-message">Opening student site for staff practice…</p>
+  <button type="button" class="btn btn-outline" data-theme-toggle onclick="hokulaniToggleTheme()">Use light theme</button>
   <a class="hidden" id="staff-practice-return" href="./admin-v2/index.html">Return to instructor dashboard</a>
 </div>
 
