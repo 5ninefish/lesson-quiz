@@ -1,4 +1,4 @@
-import { staffShells, lessonAvailability } from "./course.mjs";
+import { staffShells } from "./course.mjs";
 
 /** Instructor exam preview. The query string never authorizes this read. */
 
@@ -100,12 +100,8 @@ function phaseCard(testId, phase, submitted) {
 
 export async function loadContract(token) {
   if (!token) return { ok: false, error: "sign_in" };
-  let lessonsRows;
-  let testRows;
   let practiceRows;
   try {
-    lessonsRows = await sheetValues(token, "ProgramLessons!A:J");
-    testRows = await sheetValues(token, "ProgramTests!A:L");
     practiceRows = await sheetValues(token, "StaffPractice!A:G");
   } catch (e) {
     return { ok: false, error: "not_allowed" };
@@ -128,15 +124,7 @@ export async function loadContract(token) {
       else practiceTopics.push({ lessonId: parts[1] || "", topicId: parts[2] || "", status: status });
     }
   });
-  const lessonMeta = {};
-  lessonsRows.slice(1).forEach(function (row) {
-    if (String(row[0] || "").trim() !== PROGRAM_ID) return;
-    if (String(row[2] || "").toUpperCase() === "FALSE") return;
-    lessonMeta[row[1]] = { openAt: row[5] || "", closeAt: row[6] || "", requirePre: String(row[9] || "").toUpperCase() === "TRUE" };
-  });
-  const now = new Date();
   const lessons = staffShells().filter(function (item) { return item.lessonId; }).map(function (item) {
-    const meta = lessonMeta[item.lessonId] || {};
     const topics = [];
     let done = 0;
     for (let n = 0; n < item.topicCount; n++) {
@@ -151,8 +139,8 @@ export async function loadContract(token) {
       lessonId: item.lessonId,
       title: item.title,
       url: item.url,
-      availability: item.delivery === "instructor-led" ? "instructor-led" : lessonAvailability(meta.openAt, meta.closeAt, now),
-      requirePre: !!meta.requirePre,
+      availability: item.url ? "open" : "unbuilt",
+      requirePre: false,
       pre: phaseCard(item.assessmentId, "PRE", preDone),
       post: phaseCard(item.assessmentId, "POST", postDone),
       progress: { done: done, total: item.topicCount },

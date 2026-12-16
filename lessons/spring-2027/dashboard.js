@@ -110,7 +110,9 @@
     if (mode === "home") {
       const note = document.createElement("p");
       note.className = "hk-muted";
-      note.textContent = "The course list is in one order for every signed-in student. A row opens only when this cohort has released it.";
+      note.textContent = state.staffPractice
+        ? "All published lessons are available in staff practice."
+        : "The course list is in one order for every signed-in student. A row opens only when this cohort has released it.";
       list.appendChild(note);
     }
     merged.forEach(function (row) {

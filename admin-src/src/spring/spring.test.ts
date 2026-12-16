@@ -2,7 +2,8 @@
  * @vitest-environment jsdom
  */
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { loadContract } from "../../../lessons/spring-2027/staff-preview.mjs";
 import {
   PREVIEW_STORAGE_KEY,
   SPRING_OUTLINE,
@@ -451,5 +452,40 @@ describe("interview skills practice", () => {
     now = t0 + 45 * 60 * 1000;
     (root.querySelector('[data-save="compare"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain("Time is up");
+  });
+});
+
+describe("staff practice student site", () => {
+  type CourseRow = {
+    number: string;
+    delivery: string;
+    availability: string;
+    lesson: { url: string } | null;
+  };
+  it("opens all published Spring lessons without changing the student release schedule", async () => {
+    const fetchPractice = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ values: [["Actor", "ProgramId", "Kind"]] }),
+    }));
+    vi.stubGlobal("fetch", fetchPractice);
+    try {
+      expect(await loadContract("")).toEqual({ ok: false, error: "sign_in" });
+      expect(fetchPractice).not.toHaveBeenCalled();
+
+      const practice = await loadContract("staff-test-token");
+      const lessons: CourseRow[] = mergeCourse(SPRING_OUTLINE, practice.lessons, practice.tests);
+      const digital = lessons.filter((row) => row.delivery === "digital");
+      expect(digital).toHaveLength(16);
+      expect(digital.every((row) => row.lesson?.url && activityCanOpen(row))).toBe(true);
+      expect(lessons.find((row) => row.number === "02")?.availability).toBe("instructor-led");
+      expect(practice.tests).toHaveLength(20);
+
+      const scheduled = withSpringSchedule([], [], "2027-01-15T09:00:00-10:00");
+      const student: CourseRow[] = mergeCourse(SPRING_OUTLINE, scheduled.lessons, scheduled.tests);
+      expect(student.find((row) => row.number === "01")?.availability).toBe("upcoming");
+    } finally {
+      vi.unstubAllGlobals();
+      sessionStorage.clear();
+    }
   });
 });

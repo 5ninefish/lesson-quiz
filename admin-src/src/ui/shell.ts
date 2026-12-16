@@ -72,7 +72,6 @@ export type ShellOpts = {
   onPreviewStudent?: () => void;
   onSpringWalkthrough?: () => void;
   onResetWalkthrough?: () => void;
-  onOpenStudentSite?: () => void;
   onSaveSection?: (programId: string, username: string, sectionId: string) => void;
   onRenderKickoff?: (main: HTMLElement, screen: Screen) => void;
 };
@@ -101,7 +100,6 @@ let onRegisterLessonsCb: () => void = () => {};
 let onPreviewStudentCb: () => void = () => {};
 let onSpringWalkthroughCb: () => void = () => {};
 let onResetWalkthroughCb: () => void = () => {};
-let onOpenStudentSiteCb: () => void = () => {};
 let onSaveSectionCb: (programId: string, username: string, sectionId: string) => void = () => {};
 let onRenderKickoffCb: (main: HTMLElement, screen: Screen) => void = () => {};
 let chromeReady = false;
@@ -404,11 +402,9 @@ function mountChrome(): void {
   signout.onclick = () => onSignOutCb();
   const edit = el("button", { type: "button", id: "btn-enable-editing" }, "Enable editing");
   edit.onclick = () => onEnableEditingCb();
-  const previewStudent = el("button", { type: "button", id: "btn-preview-student" }, "Preview as student");
+  const previewStudent = el("button", { type: "button", id: "btn-preview-student" }, "Preview student site");
   previewStudent.onclick = () => onPreviewStudentCb();
-  const studentSite = el("button", { type: "button", id: "btn-student-site" }, "Student site");
-  studentSite.onclick = () => onOpenStudentSiteCb();
-  ops.append(cheat, previewStudent, studentSite, signin, refresh, edit, signout);
+  ops.append(cheat, previewStudent, signin, refresh, edit, signout);
   header.append(brandRow, ops);
   app.append(header);
 
@@ -822,7 +818,6 @@ export function renderShell(opts: ShellOpts): void {
   onPreviewStudentCb = opts.onPreviewStudent || (() => {});
   onSpringWalkthroughCb = opts.onSpringWalkthrough || (() => {});
   onResetWalkthroughCb = opts.onResetWalkthrough || (() => {});
-  onOpenStudentSiteCb = opts.onOpenStudentSite || (() => {});
   onSaveSectionCb = opts.onSaveSection || (() => {});
   onRenderKickoffCb = opts.onRenderKickoff || (() => {});
 

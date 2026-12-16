@@ -82,12 +82,7 @@ function paint(): void {
       selectedProgramId = id;
       paint();
     },
-    onPreviewStudent: () => {
-      openStudentSite();
-    },
-    onOpenStudentSite: () => {
-      openStudentSite();
-    },
+    onPreviewStudent: openStudentSite,
     onSaveSection: (programId, username, sectionId) => {
       void saveMembershipSection(programId, username, sectionId);
     },

@@ -305,7 +305,8 @@ describe("search input", () => {
     let called = 0;
     opts({ onPreviewStudent: () => { called += 1; } });
     const button = document.getElementById("btn-preview-student") as HTMLButtonElement;
-    expect(button.textContent).toBe("Preview as student");
+    expect(button.textContent).toBe("Preview student site");
+    expect(document.getElementById("btn-student-site")).toBeNull();
     button.click();
     expect(called).toBe(1);
   });
