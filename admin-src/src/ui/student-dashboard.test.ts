@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
+import * as springCourse from "../../../lessons/spring-2027/course.mjs";
 
 const dashboardHtml = readFileSync("index.html", "utf8");
 const dashboards: Window[] = [];
@@ -11,11 +12,12 @@ const assigned = {
   programNames: { fall: "Fall cohort", teach: "Teaching sandbox" },
 };
 
-function openDashboard(reply: (program: string) => object, query = "") {
+function openDashboard(reply: (program: string) => object, query = "", savedSession: Record<string, string> = {}) {
   const window: Window = new JSDOM(dashboardHtml, {
     url: "https://school.example/lesson-quiz/" + query,
     runScripts: "dangerously",
     beforeParse(window: Window) {
+      for (const [key, value] of Object.entries(savedSession)) window.sessionStorage.setItem(key, value);
       window.fetch = vi.fn(async (_url, options) => {
         const request = options?.body ? JSON.parse(String(options.body)) : null;
         return new Response(JSON.stringify(request ? reply(request.programId) : { lessons: [] }));
@@ -199,4 +201,48 @@ it("keeps the Correct column in the public sample empty", () => {
   expect(header.endsWith(",Correct")).toBe(true);
   expect(rows.length).toBeGreaterThan(0);
   expect(rows.filter(row => !row.endsWith(",")).length).toBe(0);
+});
+
+it("opens staff practice without flashing the guest site or restoring a student session", async () => {
+  const { window } = openDashboard(() => ({ ok: false }), "?staffPreview=1", {
+    "hokulani-dashboard-session": JSON.stringify({ username: "old", password: "fixture" }),
+    "hokulani-staff-preview-token": "fixture-token",
+    "hokulani-dashboard-refresh": "1",
+  });
+  const page = window.document;
+  expect(page.documentElement.classList.contains("staff-practice-loading")).toBe(true);
+  expect(page.querySelector("#guest-learning iframe")?.hasAttribute("src")).toBe(false);
+  expect(window.fetch).not.toHaveBeenCalled();
+
+  const app = window as unknown as {
+    eval(source: string): void;
+    HokuSpring: typeof springCourse;
+    HokuStaffPreview: { readToken(): string; loadContract(token: string): Promise<object> };
+    HokuDash: { startStaffPreviewIfNeeded(): Promise<void> };
+  };
+  app.HokuSpring = springCourse;
+  app.HokuStaffPreview = {
+    readToken: () => "fixture-token",
+    loadContract: async () => ({
+      ok: true, programId: "tier-2-spring-2027", programName: "Tier 2 Spring 2027",
+      lessons: [], tests: [],
+    }),
+  };
+  app.eval(readFileSync("lessons/spring-2027/dashboard.js", "utf8"));
+  await app.HokuDash.startStaffPreviewIfNeeded();
+  expect(page.documentElement.classList.contains("staff-practice-loading")).toBe(false);
+  expect(page.getElementById("portal")?.classList.contains("hidden")).toBe(false);
+  expect(page.getElementById("staff-preview-banner")?.textContent).toContain("Staff practice");
+  expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe("Home");
+  window.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("pageshow"));
+  expect(window.fetch).not.toHaveBeenCalled();
+  expect(page.querySelector("#guest-learning iframe")?.hasAttribute("src")).toBe(false);
+});
+
+it("leaves a normal visitor on the student landing page with an unused staff token", () => {
+  const { window } = openDashboard(() => ({ ok: false }), "", {
+    "hokulani-staff-preview-token": "fixture-token",
+  });
+  expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
+  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
 });

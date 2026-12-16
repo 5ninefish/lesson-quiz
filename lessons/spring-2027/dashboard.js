@@ -256,6 +256,7 @@
       try {
         sessionStorage.removeItem("hokulani-staff-preview");
         sessionStorage.removeItem("hokulani-staff-preview-token");
+        sessionStorage.removeItem("hokulani-staff-practice-active");
       } catch (e) {}
       location.href = location.pathname;
     };
@@ -298,28 +299,40 @@
     });
   }
 
-  function startStaffPreviewIfNeeded() {
+  async function startStaffPreviewIfNeeded() {
+    if (!wantsStaffPractice()) return;
     const preview = window.HokuStaffPreview;
-    if (!preview || !preview.readToken || !preview.readToken()) return;
-    preview.loadContract(preview.readToken()).then(function (contract) {
-      if (!contract.ok) return;
-      state.staffPractice = true;
-      state.staffPreview = true;
-      state.localWalkthrough = false;
-      state.username = "Staff practice";
-      state.password = "";
-      state.programId = contract.programId;
-      state.assignment = "one";
-      state.programs = [contract.programId];
-      state.programNames = {};
-      state.programNames[contract.programId] = contract.programName;
-      state.lessons = contract.lessons;
-      state.tests = contract.tests;
-      state.testsLoaded = true;
-      state.section = "course";
-      showLessons();
-      showPreviewBanner({ programName: contract.programName });
-    });
+    const token = preview && preview.readToken();
+    let contract;
+    try {
+      contract = token ? await preview.loadContract(token) : null;
+    } catch (e) {
+      contract = null;
+    }
+    if (!contract || !contract.ok) {
+      document.getElementById("staff-practice-message").textContent =
+        "Staff practice could not open. Sign in on the instructor dashboard and choose Preview student site again.";
+      document.getElementById("staff-practice-return").classList.remove("hidden");
+      return;
+    }
+    try { sessionStorage.setItem("hokulani-staff-practice-active", "1"); } catch (e) {}
+    state.staffPractice = true;
+    state.staffPreview = true;
+    state.localWalkthrough = false;
+    state.username = "Staff practice";
+    state.password = "";
+    state.programId = contract.programId;
+    state.assignment = "one";
+    state.programs = [contract.programId];
+    state.programNames = {};
+    state.programNames[contract.programId] = contract.programName;
+    state.lessons = contract.lessons;
+    state.tests = contract.tests;
+    state.testsLoaded = true;
+    state.section = "home";
+    showLessons();
+    showPreviewBanner({ programName: contract.programName });
+    document.documentElement.classList.remove("staff-practice-loading");
   }
 
   window.HokuDash = {

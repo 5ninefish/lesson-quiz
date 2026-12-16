@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Hōkūlani</title>
 <script>
+function wantsStaffPractice() {
+  const query = new URLSearchParams(location.search);
+  if (query.get('staffPreview') === '1') return true;
+  if (query.has('signin')) return false;
+  try {
+    return sessionStorage.getItem('hokulani-staff-practice-active') === '1' &&
+      Boolean(sessionStorage.getItem('hokulani-staff-preview-token'));
+  } catch (e) {
+    return false;
+  }
+}
 try {
   var hostName = location.hostname;
   var loopbackHost = hostName === '127.0.0.1' || hostName === 'localhost';
@@ -12,7 +23,9 @@ try {
   var walkthroughUser = sessionStorage.getItem('hokulani-walkthrough-user');
   var demoResume = walkthroughUser && (originMarked || loopbackHost);
   var productionSession = !loopbackHost && !originMarked && sessionStorage.getItem('hokulani-dashboard-session');
-  if (demoResume || productionSession) {
+  if (wantsStaffPractice()) {
+    document.documentElement.classList.add('staff-practice-loading');
+  } else if (demoResume || productionSession) {
     document.documentElement.classList.add('resume-dash');
   }
 } catch (e) {}
@@ -56,6 +69,11 @@ try {
   body.guest-learning { margin: 0; padding: 0; }
   .guest-dashboard { display: block; border: 0; width: 100%; height: 100dvh; }
   html.resume-dash #guest-learning { display: none; }
+  #staff-practice-status { display: none; }
+  html.staff-practice-loading #staff-practice-status { display: block; }
+  html.staff-practice-loading #view-login,
+  html.staff-practice-loading #portal,
+  html.staff-practice-loading #guest-learning { display: none !important; }
 
   .card {
     background: var(--card);
@@ -449,6 +467,11 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
   <iframe class="guest-dashboard" title="Hōkūlani student dashboard" allow="language-model"></iframe>
 </div>
 
+<div class="card" id="staff-practice-status" role="status">
+  <p id="staff-practice-message">Opening student site for staff practice…</p>
+  <a class="hidden" id="staff-practice-return" href="./admin-v2/index.html">Return to instructor dashboard</a>
+</div>
+
 <!-- VIEW: Login -->
 <div class="card" id="view-login">
   <h1>Student dashboard</h1>
@@ -573,7 +596,7 @@ function pageSearch() {
 
 function shouldShowGuest() {
   const params = pageSearch();
-  return !['signin', 'program', 'test', 'lesson', 'phase'].some(key => params.has(key));
+  return !wantsStaffPractice() && !['signin', 'program', 'test', 'lesson', 'phase'].some(key => params.has(key));
 }
 
 function showGuest() {
@@ -1044,7 +1067,7 @@ function showLessons() {
 }
 
 function saveDashboardView() {
-  if (!state.username) return;
+  if (!state.username || state.staffPractice) return;
   try {
     sessionStorage.setItem('hokulani-dashboard-view', JSON.stringify({
       username: state.username,
@@ -2116,9 +2139,7 @@ document.getElementById('username').addEventListener('keydown', e => {
 if (shouldShowGuest()) showGuest();
 
 (async function resumeDashboard() {
-  try {
-    if (pageSearch().get('staffPreview') === '1') return;
-  } catch (e) {}
+  if (wantsStaffPractice()) return;
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('hokulani-dashboard-session') || 'null'); }
   catch (e) { saved = null; }
@@ -2142,7 +2163,7 @@ if (shouldShowGuest()) showGuest();
 })();
 
 window.addEventListener('pageshow', function () {
-  if (!state.username || document.getElementById('view-lessons').classList.contains('hidden')) return;
+  if (state.staffPractice || !state.username || document.getElementById('view-lessons').classList.contains('hidden')) return;
   let needsRefresh = false;
   try { needsRefresh = sessionStorage.getItem('hokulani-dashboard-refresh') === '1'; } catch (e) {}
   if (needsRefresh) backToLessons();

@@ -907,6 +907,7 @@ function openStudentSite(): void {
   writeToken(token);
   try { sessionStorage.removeItem(PREVIEW_STORAGE_KEY); } catch { /* older snapshot is not the student contract */ }
   const url = new URL("../index.html", window.location.href);
+  url.searchParams.set("staffPreview", "1");
   window.open(url.toString(), "hokulani-student-preview");
 }
 
