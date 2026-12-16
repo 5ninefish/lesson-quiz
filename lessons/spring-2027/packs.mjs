@@ -14,7 +14,6 @@ export const PACKS = {
       label: "Turn an intention into a goal",
       mp4: "media/01-turn-an-intention-into-a-goal.mp4",
       vtt: "media/01-turn-an-intention-into-a-goal.vtt",
-      transcript: "media/01-turn-an-intention-into-a-goal.md",
     },
     topics: [
       { id: "mindset", title: "Mindset", save: "Save my belief", prompt: "Write one belief about yourself as a learner that is different from a year ago. Name the old belief and the new one.", body: ["A mindset is the set of beliefs you hold about yourself, including how you learn. It shows up in habits, and it can change.", "Beliefs about who you are affect what you do as a student. They are not fixed. This program asks scholars to grow as a community contributor, aim high in learning, act uprightly, work with others, and solve problems with persistence.", "Worked example, not yours to submit: a student who believed “I am bad at group work” later noticed they could ask one clarifying question. The belief changed because the action changed."] },
