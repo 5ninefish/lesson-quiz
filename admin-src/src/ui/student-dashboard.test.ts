@@ -40,7 +40,7 @@ it("opens practice inside the student dashboard with no sign-in or student reque
   const page = window.document;
   expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
   expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
-  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-nav");
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-staff");
   expect(window.fetch).not.toHaveBeenCalled();
 });
 
@@ -69,7 +69,7 @@ it("provides five spring activities and routes sign-in back to the dashboard ent
   const tests = window.document.querySelector<HTMLAnchorElement>("a.student-tests");
   expect(tests?.previousElementSibling?.textContent).toBe("Lessons");
   expect(tests?.textContent).toBe("Tests");
-  expect(tests?.href).toBe("https://school.example/lesson-quiz/?signin=1&view=tests");
+  expect(tests?.href).toBe("https://school.example/lesson-quiz/?view=tests");
   expect(tests?.target).toBe("_top");
   expect(window.document.querySelectorAll("#lesson-cards button")).toHaveLength(5);
   (window.document.getElementById("statement-start") as HTMLButtonElement).click();
@@ -208,8 +208,12 @@ it("keeps the Correct column in the public sample empty", () => {
   expect(rows.filter(row => !row.endsWith(",")).length).toBe(0);
 });
 
-it("opens staff practice without flashing the guest site or restoring a student session", async () => {
-  const { window } = openDashboard(() => ({ ok: false }), "?staffPreview=1", {
+it.each([
+  ["?staffPreview=1", "Home"],
+  ["?view=tests", "Tests"],
+])("opens staff practice at %s without restoring a student session", async (query, tab) => {
+  const { window } = openDashboard(() => ({ ok: false }), query, {
+    "hokulani-staff-practice-active": "1",
     "hokulani-dashboard-session": JSON.stringify({ username: "old", password: "fixture" }),
     "hokulani-staff-preview-token": "fixture-token",
     "hokulani-dashboard-refresh": "1",
@@ -238,7 +242,7 @@ it("opens staff practice without flashing the guest site or restoring a student 
   expect(page.documentElement.classList.contains("staff-practice-loading")).toBe(false);
   expect(page.getElementById("portal")?.classList.contains("hidden")).toBe(false);
   expect(page.getElementById("staff-preview-banner")?.textContent).toContain("Staff practice");
-  expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe("Home");
+  expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe(tab);
   window.dispatchEvent(new (window as unknown as { Event: typeof Event }).Event("pageshow"));
   expect(window.fetch).not.toHaveBeenCalled();
   expect(page.querySelector("#guest-learning iframe")?.hasAttribute("src")).toBe(false);
@@ -249,7 +253,7 @@ it("leaves a normal visitor on the student landing page with an unused staff tok
     "hokulani-staff-preview-token": "fixture-token",
   });
   expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
-  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-nav");
+  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-staff");
 });
 
 it("opens assigned Tests immediately after signing in from the public Tests link", async () => {
@@ -263,7 +267,7 @@ it("opens assigned Tests immediately after signing in from the public Tests link
       { testId: "SCI-CS", phase: "PRE", title: "Assigned PRE", state: "open" },
       { testId: "SCI-CS", phase: "POST", title: "Assigned POST", state: "upcoming" },
     ],
-  }), "?signin=1&view=tests");
+  }), "?view=tests");
   await login();
   const page = window.document;
   expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe("Tests");

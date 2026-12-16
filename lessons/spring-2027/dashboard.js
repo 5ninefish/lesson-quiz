@@ -329,7 +329,7 @@
     state.lessons = contract.lessons;
     state.tests = contract.tests;
     state.testsLoaded = true;
-    state.section = "home";
+    state.section = requestedDashboardSection() || "home";
     showLessons();
     showPreviewBanner({ programName: contract.programName });
     document.documentElement.classList.remove("staff-practice-loading");
