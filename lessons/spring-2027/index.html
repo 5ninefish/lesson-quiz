@@ -5,14 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hōkūlani | Spring Internship student dashboard</title>
 <style>
-:root{color-scheme:light;--ink:#162d31;--muted:#4c6267;--green:#0b534c;--mint:#e4f5ef;--edge:#d8e4e3;--page:#f4f8f8;--white:#fff;--gold:#f6d98a}
+:root{color-scheme:dark;--ink:#e5eee9;--muted:#b0c2bb;--green:#9dd7c0;--mint:#2b3b34;--edge:#3c4e4b;--page:#151c20;--white:#20292f;--gold:#f0ca8b}
+html[data-theme="light"]{color-scheme:light;--ink:#162d31;--muted:#4c6267;--green:#0b534c;--mint:#e4f5ef;--edge:#d8e4e3;--page:#f4f8f8;--white:#fff;--gold:#f6d98a}
 *{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--ink);font:1rem/1.6 system-ui,-apple-system,sans-serif}
 button,input,textarea{font:inherit}button,a{touch-action:manipulation}button{cursor:pointer}
 button:focus-visible,a:focus-visible,textarea:focus-visible{outline:3px solid #95661c;outline-offset:3px}
 .wrap{width:min(1120px,calc(100% - 2.25rem));margin:auto}
 header{background:var(--white);border-bottom:1px solid var(--edge)}header .wrap{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:.8rem 0;flex-wrap:wrap}
 .brand{display:flex;align-items:center;gap:.7rem;font-weight:780;font-size:1.2rem}.mark{background:var(--green);color:white;width:38px;height:38px;border-radius:11px;display:grid;place-items:center}
-nav{display:flex;gap:.4rem;flex-wrap:wrap}.nav-btn,.quiet,.step{background:white;color:var(--ink);border:1px solid var(--edge);border-radius:.7rem;padding:.55rem .9rem;font-weight:650}.nav-btn[aria-current],.step[aria-current]{background:var(--mint);border-color:#8fc5b7;color:var(--green)}
+nav{display:flex;gap:.4rem;flex-wrap:wrap}.nav-btn,.quiet,.step{background:var(--white);color:var(--ink);border:1px solid var(--edge);border-radius:.7rem;padding:.55rem .9rem;font-weight:650}.nav-btn[aria-current],.step[aria-current]{background:var(--mint);border-color:#8fc5b7;color:var(--green)}
 .hero{margin:1.6rem auto;background:linear-gradient(116deg,#0b514b,#103b48);color:white;border-radius:1.4rem;padding:clamp(1.5rem,4vw,3.6rem);overflow:hidden;position:relative}
 .hero::after{content:"";position:absolute;width:32rem;height:32rem;border-radius:50%;border:1px solid #fff3;right:-12rem;top:-13rem;box-shadow:0 0 0 2rem #fff1,0 0 0 4rem #fff1,0 0 0 6rem #fff1;pointer-events:none}
 .hero>*{position:relative;z-index:1}.hero p{color:#e1f0ef;max-width:44ch;margin:.65rem 0 0}.eyebrow{font-size:.84rem;font-weight:760;letter-spacing:.11em;text-transform:uppercase}.hero .eyebrow{color:#f7e7b6}
@@ -24,14 +25,14 @@ fieldset{border:0;margin:1rem 0;padding:0}legend,label[for]{font-weight:720}.opt
 textarea{display:block;width:100%;margin:.4rem 0 .7rem;padding:.65rem;border:1px solid #829a9b;border-radius:.55rem;min-height:5rem}.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}.agenda{list-style:none;padding:0;margin:0}.agenda li{display:grid;grid-template-columns:9rem 1fr;gap:.8rem;border-bottom:1px solid var(--edge);padding:.65rem 0}.agenda li:last-child{border-bottom:0}.date{font-weight:735}.foot{padding:1.4rem 0 2rem;font-size:.92rem}.foot button{margin-top:.5rem}details{margin:.8rem 0}summary{font-weight:650;cursor:pointer}.eyebrow,.schedule-label{color:var(--green)}
 [hidden]{display:none!important}@media(max-width:740px){.layout{grid-template-columns:1fr}.step-list{grid-template-columns:1fr 1fr}.agenda li{grid-template-columns:1fr;gap:.1rem}}
 .lesson-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:1rem}.lesson-cards .panel{display:flex;flex-direction:column;align-items:flex-start}.lesson-cards .primary{margin-top:auto}
-.practice-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(7rem,1fr);gap:1rem;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--edge)}.practice-row select,.practice-row input{width:100%;font:inherit;padding:.5rem;border:1px solid #829a9b;border-radius:.5rem;background:white;color:var(--ink)}
+.practice-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(7rem,1fr);gap:1rem;align-items:center;padding:.55rem 0;border-bottom:1px solid var(--edge)}.practice-row select,.practice-row input{width:100%;font:inherit;padding:.5rem;border:1px solid #829a9b;border-radius:.5rem;background:var(--white);color:var(--ink)}
 @media(max-width:520px){.practice-row{grid-template-columns:1fr;gap:.4rem}}
 @media(max-width:420px){.wrap{width:calc(100% - 1.25rem)}nav button{padding:.45rem .64rem}.step-list{grid-template-columns:1fr}}
 .tutor{margin-top:1.4rem;padding-top:1.15rem;border-top:1px solid var(--edge)}.tutor summary{cursor:pointer;font-weight:750;color:var(--green)}.tutor .mode{font-size:.9rem;color:var(--muted);min-height:1.5rem}.tutor-turn{border-left:3px solid #2b8072;background:var(--mint);padding:.6rem .85rem;margin:.65rem 0;border-radius:.35rem;overflow-wrap:anywhere}.tutor-turn p{margin:.3rem 0}.tutor-source{display:block;color:var(--muted);font-size:.9rem}.tutor .examples{display:flex;flex-wrap:wrap;gap:.45rem;margin:.75rem 0}.tutor .examples button{font-size:.9rem}.tutor textarea{min-height:4rem}.tutor-actions{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap}.tutor-actions button:disabled{opacity:.55}.tutor .privacy{font-size:.9rem;margin:.5rem 0}.tutor-title{margin-bottom:.3rem}
 .student-signin,.student-tests{display:inline-flex;align-items:center;text-decoration:none}</style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">✦</span> Hōkūlani</div><nav aria-label="Student dashboard"><button type="button" class="nav-btn" data-view="home" aria-current="page">Cohort</button><button type="button" class="nav-btn" data-view="catalog">Lessons</button><a class="nav-btn student-tests" href="../../?view=tests" target="_top">Tests</a><a class="nav-btn student-signin" href="../../?signin=1" target="_top">Sign in</a></nav></div></header>
+<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">✦</span> Hōkūlani</div><nav aria-label="Student dashboard"><button type="button" class="nav-btn" data-view="home" aria-current="page">Cohort</button><button type="button" class="nav-btn" data-view="catalog">Lessons</button><a class="nav-btn student-tests" href="../../?view=tests" target="_top">Tests</a><a class="nav-btn student-signin" href="../../?signin=1" target="_top">Sign in</a><button type="button" class="nav-btn" id="btn-theme">Use light theme</button></nav></div></header>
 <main class="wrap">
 <section class="hero"><div class="eyebrow">Spring Internship · 2027</div><h1 id="page-title" tabindex="-1">Spring learning dashboard</h1><p id="hero-copy">See the spring schedule, try five self-paced lessons, and ask for a hint while you practice.</p></section>
 <div id="home">
@@ -45,6 +46,26 @@ textarea{display:block;width:100%;margin:.4rem 0 .7rem;padding:.65rem;border:1px
 </main>
 <script>
 "use strict";
+(function () {
+  var theme = "dark";
+  try { if (localStorage.getItem("hokulani-theme") === "light") theme = "light"; } catch (e) {}
+  document.documentElement.setAttribute("data-theme", theme);
+  function paint() {
+    var light = document.documentElement.getAttribute("data-theme") === "light";
+    var button = document.getElementById("btn-theme");
+    if (!button) return;
+    button.textContent = light ? "Use dark theme" : "Use light theme";
+    button.setAttribute("aria-pressed", light ? "true" : "false");
+  }
+  var button = document.getElementById("btn-theme");
+  if (button) button.addEventListener("click", function () {
+    var next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("hokulani-theme", next); } catch (e) {}
+    paint();
+  });
+  paint();
+})();
 const calendar = [
  ["Jan 16","Goal Setting (Hōkūlani Mindset); Technology for Learning and Internship Work (live, instructor-led)"],
  ["Jan 20","College Application & Resume Building; Personal Statement"],
