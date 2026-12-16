@@ -446,9 +446,10 @@ describe("interview skills practice", () => {
     expect(root.textContent).toContain("Two versions");
     const compare = [...root.querySelectorAll("nav button")].find((button) => button.textContent?.startsWith("Two versions"));
     (compare as HTMLButtonElement).click();
-    expect(root.textContent).toContain("The interview video is not in this student release.");
+    expect(root.textContent).toContain("Answer A");
+    expect(root.textContent).not.toContain("Video transcript");
     expect(root.querySelector("video")).toBeNull();
-    expect(root.querySelector(".vtt")?.textContent).toContain("WEBVTT");
+    expect(root.querySelector(".vtt")).toBeNull();
     now = t0 + 45 * 60 * 1000;
     (root.querySelector('[data-save="compare"]') as HTMLButtonElement).click();
     expect(root.textContent).toContain("Time is up");

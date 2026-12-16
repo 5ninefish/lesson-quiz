@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light dark;
+  color-scheme: dark;
   --bg: light-dark(#f5f4ef, #151c20);
   --ink: light-dark(#17302f, #e5eee9);
   --muted: light-dark(#566966, #b0c2bb);
@@ -15,6 +15,7 @@
   --track: light-dark(#d5e2d9, #41554a);
 }
 * { box-sizing: border-box; }
+html[data-theme="light"] { color-scheme: light; }
 html, body { margin: 0; height: 100%; }
 body {
   font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;

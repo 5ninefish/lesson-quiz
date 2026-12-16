@@ -28,7 +28,25 @@ try {
   } else if (demoResume || productionSession) {
     document.documentElement.classList.add('resume-dash');
   }
-} catch (e) {}
+  document.documentElement.setAttribute('data-theme', localStorage.getItem('hokulani-theme') === 'light' ? 'light' : 'dark');
+} catch (e) {
+  document.documentElement.setAttribute('data-theme', 'dark');
+}
+function hokulaniPaintTheme() {
+  var light = document.documentElement.getAttribute('data-theme') === 'light';
+  var buttons = document.querySelectorAll('[data-theme-toggle]');
+  for (var i = 0; i < buttons.length; i++) {
+    buttons[i].textContent = light ? 'Use dark theme' : 'Use light theme';
+    buttons[i].setAttribute('aria-pressed', light ? 'true' : 'false');
+  }
+}
+function hokulaniToggleTheme() {
+  var next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', next);
+  try { localStorage.setItem('hokulani-theme', next); } catch (err) {}
+  hokulaniPaintTheme();
+}
+document.addEventListener('DOMContentLoaded', hokulaniPaintTheme);
 </script>
 <style>
   /* ── Reset & base ─────────────────────────────────────────────────── */
@@ -359,11 +377,16 @@ try {
     --hk-warnbg: light-dark(#fff3dd, #3d3425);
     color: var(--hk-ink);
     background: var(--hk-bg);
-    color-scheme: light dark;
+    color-scheme: dark;
     min-height: 100vh;
     display: flex;
     flex-direction: column;
   }
+  html[data-theme="light"] #portal { color-scheme: light; }
+  html[data-theme="dark"] body { background: #151c20; }
+  html[data-theme="dark"] .card { background: #20292f; border-color: #3c4e4b; color: #e5eee9; }
+  html[data-theme="dark"] .card p { color: #b0c2bb; }
+  html[data-theme="dark"] .btn-outline { color: #e5eee9; border-color: #3c4e4b; }
   #portal h1 { font-size: 28px; line-height: 1.18; letter-spacing: -.6px; margin: 0 0 8px; font-weight: 600; color: var(--hk-ink); }
   #portal h2 { font-size: 19px; margin: 0 0 6px; font-weight: 600; color: var(--hk-ink); }
   #portal h3 { font-size: 16px; margin: 0 0 8px; font-weight: 600; }
@@ -476,6 +499,7 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
 <div class="card" id="view-login">
   <h1>Student dashboard</h1>
   <p>Enter your username and password to continue.</p>
+  <button type="button" class="btn btn-outline" id="btn-theme-login" data-theme-toggle onclick="hokulaniToggleTheme()">Use light theme</button>
   <div id="login-error" class="error hidden"></div>
   <label for="username">Username</label>
   <input type="text" id="username" autocomplete="username" autocapitalize="none" spellcheck="false">
@@ -491,6 +515,7 @@ const ALL_LESSONS = ['L1','L2','L3','L4','L5','L6'];
     <div class="hk-context">
       <div id="program-label" class="hidden">Cohort <strong id="program-name"></strong></div>
       <div class="hk-person" id="account-name">Student<small>Student</small></div>
+      <button type="button" class="hk-button" id="btn-theme" data-theme-toggle onclick="hokulaniToggleTheme()">Use light theme</button>
     </div>
   </header>
   <div class="hk-layout">

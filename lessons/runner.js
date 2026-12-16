@@ -831,14 +831,6 @@
         video.appendChild(track);
       }
       panel.appendChild(video);
-      if (topic.transcript) {
-        const link = document.createElement("p");
-        const a = document.createElement("a");
-        a.href = topic.transcript;
-        a.textContent = "Transcript";
-        link.appendChild(a);
-        panel.appendChild(link);
-      }
     }
     if (!reading) (topic.photos || []).forEach(function (src) {
       const img = document.createElement("img");

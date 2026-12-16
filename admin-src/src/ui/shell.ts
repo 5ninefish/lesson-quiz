@@ -387,6 +387,12 @@ function setShown(id: string, show: boolean): void {
   if (node) node.style.display = show ? "" : "none";
 }
 
+function paintThemeButton(button: HTMLButtonElement): void {
+  const light = document.documentElement.getAttribute("data-theme") === "light";
+  button.textContent = light ? "Use dark theme" : "Use light theme";
+  button.setAttribute("aria-pressed", light ? "true" : "false");
+}
+
 function mountChrome(): void {
   const root = document.getElementById("app");
   if (!root) return;
@@ -407,7 +413,16 @@ function mountChrome(): void {
   const person = el("div", { class: "person" });
   person.append(el("span", { id: "account" }, "Not signed in"));
   person.append(el("small", { id: "role" }, "Read only"));
-  context.append(prog, person);
+  const theme = el("button", { type: "button", id: "btn-theme", class: "help-btn" }, "Use light theme");
+  theme.setAttribute("aria-pressed", "false");
+  theme.onclick = () => {
+    const next = document.documentElement.getAttribute("data-theme") === "light" ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("hokulani-theme", next); } catch { /* this browser is not storing the choice */ }
+    paintThemeButton(theme);
+  };
+  paintThemeButton(theme);
+  context.append(prog, person, theme);
   brandRow.append(context);
   const ops = el("div", { class: "ops" });
   const cheat = el("button", { type: "button", id: "btn-cheat-sheet", class: "help-btn" }, "Cheat sheet");

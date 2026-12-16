@@ -102,17 +102,7 @@ if (!pack) {
     track.default = true;
     video.appendChild(track);
     media.appendChild(video);
-    if (pack.media.transcript) {
-      media.appendChild(el("p", {}, "If the video does not play, read the transcript. The tasks below do not need the video."));
-      const transcript = el("pre", { class: "transcript" });
-      transcript.textContent = "Loading transcript…";
-      media.appendChild(transcript);
-      fetch(pack.media.transcript).then(function (res) { return res.ok ? res.text() : Promise.reject(); }).then(function (text) {
-        transcript.textContent = text;
-      }).catch(function () {
-        transcript.textContent = "Transcript file is not available from this page.";
-      });
-    }
+    media.appendChild(el("p", {}, "Captions are on the video. The tasks below do not need the video."));
     rootEl.appendChild(media);
   }
   const sidebar = el("aside", { class: "lesson-sidebar", "aria-labelledby": "steps-heading" });

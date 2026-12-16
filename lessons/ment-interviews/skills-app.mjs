@@ -1,7 +1,7 @@
 import {
   ANSWER_A, ANSWER_B, CHECKS, DEFAULT_LIMIT, FEEDBACK, FOLLOWUPS, LIMIT_MINUTES, ROLES, STAGES,
-  SUPPLIED_CASE, TRANSCRIPT, blankLab, handoff, labComplete, remainingMs, revisionHighlight,
-  roleArt, startClock, tick, transcriptVtt,
+  SUPPLIED_CASE, blankLab, handoff, labComplete, remainingMs, revisionHighlight,
+  roleArt, startClock, tick,
 } from "./skills-model.mjs";
 
 const STORAGE_PREFIX = "hokulani-interview-skills-v1";
@@ -183,7 +183,6 @@ export function mount(root, opts) {
     wrap.appendChild(linesBlock("Answer B", ANSWER_B, saved));
     wrap.appendChild(field("Why these answers feel different", textArea("reason", saved.reason)));
     if (saved.savedAt) wrap.appendChild(el("p", { class: "reveal" }, FEEDBACK));
-    wrap.appendChild(transcriptBlock());
     return wrap;
   }
 
@@ -200,45 +199,6 @@ export function mount(root, opts) {
       box.appendChild(row);
     });
     return box;
-  }
-
-  function transcriptBlock() {
-    const box = el("section", { class: "transcript" });
-    box.appendChild(el("h3", {}, "Video transcript"));
-    box.appendChild(el("p", { "data-video-note": "1" }, "The interview video is not in this student release. The comparison and the tasks work from this transcript."));
-    attachDirectorVideo(box);
-    const table = el("table");
-    TRANSCRIPT.forEach(function (cue) {
-      const row = el("tr");
-      row.append(el("td", {}, cue.start + "–" + cue.end), el("td", {}, cue.spoken), el("td", {}, cue.caption));
-      table.appendChild(row);
-    });
-    const vtt = el("pre", { class: "vtt" });
-    vtt.textContent = transcriptVtt(TRANSCRIPT);
-    box.append(table, vtt);
-    return box;
-  }
-
-  function attachDirectorVideo(box) {
-    if (typeof fetch !== "function") return;
-    const src = "/director-media/03-interview-skills-show-what-you-did.mp4";
-    const vttUrl = "/director-media/03-interview-skills-show-what-you-did.vtt";
-    fetch(vttUrl).then(function (res) {
-      if (!res.ok) return null;
-      return res.text();
-    }).then(function (captionText) {
-      if (!captionText || captionText.indexOf("WEBVTT") !== 0) return;
-      const note = box.querySelector("[data-video-note]");
-      if (note) note.textContent = "Captions are on the video. The transcript below is the same spoken words, and the tasks work without the video.";
-      const video = el("video", { controls: "controls", preload: "metadata" });
-      video.appendChild(el("source", { src: src, type: "video/mp4" }));
-      const track = el("track", { kind: "captions", src: vttUrl, srclang: "en", label: "English" });
-      track.default = true;
-      video.appendChild(track);
-      const heading = box.querySelector("h3");
-      if (heading && heading.nextSibling) box.insertBefore(video, heading.nextSibling);
-      else box.appendChild(video);
-    }).catch(function () {});
   }
 
   function storyView(saved) {
@@ -322,7 +282,6 @@ export function mount(root, opts) {
     paintApproaches();
     wrap.appendChild(field("Your response, spoken or written", textArea("response", saved.response)));
     wrap.appendChild(field("Why that approach fits your example", textArea("reason", saved.reason)));
-    wrap.appendChild(transcriptBlock());
     return wrap;
   }
 

@@ -1,4 +1,10 @@
 import "./style.css";
+
+try {
+  document.documentElement.setAttribute("data-theme", localStorage.getItem("hokulani-theme") === "light" ? "light" : "dark");
+} catch {
+  document.documentElement.setAttribute("data-theme", "dark");
+}
 import { PROGRAM } from "./config";
 import { clearAccessToken, initTokenClient, oauthConfigured, waitForGoogleSignIn } from "./auth/google-token";
 import { loadRawWorkbook, loadWorkbookMeta } from "./google/sheets-client";
