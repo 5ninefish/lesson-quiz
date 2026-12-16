@@ -70,7 +70,7 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
     body: [
       "People in the selected cohort.",
       "",
-      "Assigned tests is a dropdown so the row stays short. Open it to see each test. Choosing a test opens the student link in a new tab. It does not change who is assigned.",
+      "Assigned tests is a dropdown so the row stays short. Open it to see each test. Choosing a test opens the student link in a new tab. It does not change who is assigned. Completed test results, beside that dropdown, lists submitted PRE and POST rows, or says none are on record.",
       "",
       "Every student in the cohort has the same tests. To add or remove a person, or turn a test on or off, use Programs → Edit assignments.",
       "",
@@ -84,7 +84,7 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
       "",
       "Open now — students can start.",
       "Close now — students cannot start.",
-      "Schedule window — open and close at the times you type.",
+      "Visible from, Due, and Access close are the schedule. Times are Hawaii time. A student window wins, then the section, then the cohort.",
       "Set attempts — how many tries in this round. A whole number, at least 1.",
       "Set time limit — minutes. 0 means no timer.",
       "Return to legacy default — back to “not forced.” If nothing else is set, the test stays open.",
