@@ -66,6 +66,11 @@ it("provides five spring activities and routes sign-in back to the dashboard ent
   const signIn = window.document.querySelector<HTMLAnchorElement>("a.student-signin");
   expect(signIn?.href).toBe("https://school.example/lesson-quiz/?signin=1");
   expect(signIn?.target).toBe("_top");
+  const tests = window.document.querySelector<HTMLAnchorElement>("a.student-tests");
+  expect(tests?.previousElementSibling?.textContent).toBe("Lessons");
+  expect(tests?.textContent).toBe("Tests");
+  expect(tests?.href).toBe("https://school.example/lesson-quiz/?signin=1&view=tests");
+  expect(tests?.target).toBe("_top");
   expect(window.document.querySelectorAll("#lesson-cards button")).toHaveLength(5);
   (window.document.getElementById("statement-start") as HTMLButtonElement).click();
   expect(window.document.getElementById("page-title")?.textContent).toBe("Personal Statement");
@@ -245,4 +250,23 @@ it("leaves a normal visitor on the student landing page with an unused staff tok
   });
   expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
   expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
+});
+
+it("opens assigned Tests immediately after signing in from the public Tests link", async () => {
+  const { window, login } = openDashboard(() => ({
+    ok: true,
+    programId: "fall",
+    programs: ["fall"],
+    programNames: { fall: "Fall cohort" },
+    lessons: [],
+    tests: [
+      { testId: "SCI-CS", phase: "PRE", title: "Assigned PRE", state: "open" },
+      { testId: "SCI-CS", phase: "POST", title: "Assigned POST", state: "upcoming" },
+    ],
+  }), "?signin=1&view=tests");
+  await login();
+  const page = window.document;
+  expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe("Tests");
+  expect(page.getElementById("lesson-grid")?.textContent).toContain("Assigned PRE");
+  expect(page.getElementById("lesson-grid")?.textContent).toContain("Assigned POST");
 });

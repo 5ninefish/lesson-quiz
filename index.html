@@ -594,9 +594,13 @@ function pageSearch() {
   catch (e) { return new URLSearchParams(); }
 }
 
+function requestedDashboardSection() {
+  return pageSearch().get('view') === 'tests' ? 'tests' : '';
+}
+
 function shouldShowGuest() {
   const params = pageSearch();
-  return !wantsStaffPractice() && !['signin', 'program', 'test', 'lesson', 'phase'].some(key => params.has(key));
+  return !wantsStaffPractice() && !['signin', 'program', 'test', 'lesson', 'phase', 'view'].some(key => params.has(key));
 }
 
 function showGuest() {
@@ -837,7 +841,7 @@ async function login() {
     rememberPrograms(r);
     let memberships = state.programs.slice();
     if (!memberships.length && r.programId) memberships = [r.programId];
-    state.section = 'home';
+    state.section = requestedDashboardSection() || 'home';
     if (r.error === 'no_program' || !memberships.length) {
       state.assignment = 'none';
       state.programId = '';
@@ -1095,7 +1099,7 @@ function restoreDashboardView() {
   state.lessons = view.lessons || [];
   state.tests = view.tests || [];
   state.testsLoaded = true;
-  state.section = view.section || 'home';
+  state.section = requestedDashboardSection() || view.section || 'home';
   state.linkNote = view.linkNote || '';
   showLessons();
   return true;
@@ -1103,7 +1107,7 @@ function restoreDashboardView() {
 
 async function chooseProgram(id) {
   state.programId = id;
-  state.section = 'home';
+  state.section = requestedDashboardSection() || 'home';
   const r = await api({ action: 'get_tries', username: state.username, password: state.password, programId: id });
   if (r.needProgram || r.error === 'need_program') {
     state.assignment = 'many';
@@ -1646,8 +1650,9 @@ function renderLessonGrid() {
     return;
   }
 
+  const testsOnly = section === 'tests';
   const tests = state.testsLoaded
-    ? (state.tests || []).filter(function (test) { return !coveredByLesson(test); })
+    ? (state.tests || []).filter(function (test) { return testsOnly || !coveredByLesson(test); })
     : (!lessons.length ? ALL_LESSONS.map(function (lid) {
         return {
           lesson: lid,
@@ -1660,8 +1665,8 @@ function renderLessonGrid() {
           phase: 'SINGLE',
         };
       }) : []);
-  const groups = sectionGroups(lessons, tests).filter(function (group) {
-    return section === 'home' || section === 'lessons' || section === group.id;
+  const groups = sectionGroups(testsOnly ? [] : lessons, tests).filter(function (group) {
+    return testsOnly || section === 'home' || section === 'lessons' || section === group.id;
   });
   if (!groups.length) {
     const empty = document.createElement('p');
