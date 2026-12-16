@@ -31,16 +31,15 @@ textarea{display:block;width:100%;margin:.4rem 0 .7rem;padding:.65rem;border:1px
 .student-signin,.student-tests{display:inline-flex;align-items:center;text-decoration:none}</style>
 </head>
 <body>
-<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">✦</span> Hōkūlani</div><nav aria-label="Student dashboard"><button type="button" class="nav-btn" data-view="home" aria-current="page">Cohort</button><button type="button" class="nav-btn" data-view="lesson">Lessons</button><a class="nav-btn student-tests" href="../../?view=tests" target="_top">Tests</a><a class="nav-btn student-signin" href="../../?signin=1" target="_top">Sign in</a></nav></div></header>
+<header><div class="wrap"><div class="brand"><span class="mark" aria-hidden="true">✦</span> Hōkūlani</div><nav aria-label="Student dashboard"><button type="button" class="nav-btn" data-view="home" aria-current="page">Cohort</button><button type="button" class="nav-btn" data-view="catalog">Lessons</button><a class="nav-btn student-tests" href="../../?view=tests" target="_top">Tests</a><a class="nav-btn student-signin" href="../../?signin=1" target="_top">Sign in</a></nav></div></header>
 <main class="wrap">
 <section class="hero"><div class="eyebrow">Spring Internship · 2027</div><h1 id="page-title" tabindex="-1">Spring learning dashboard</h1><p id="hero-copy">See the spring schedule, try five self-paced lessons, and ask for a hint while you practice.</p></section>
 <div id="home">
 <section class="panel section" aria-labelledby="baseline-title"><div class="eyebrow">Jan 16 kickoff</div><h2 id="baseline-title">Kickoff pre-tests</h2><p>Research-staff assessments appear under assigned work after sign-in and release. This page is for lesson practice.</p><p class="muted">The Nurturing Our Gifts essay is a separate assignment.</p></section>
-<div class="lesson-cards section" id="lesson-cards"></div>
 <section class="panel section" aria-labelledby="tutor-intro"><h2 id="tutor-intro">Try the lesson tutor</h2><p>Use a fictional example when you ask a question. Open any practice lesson and choose <strong>Ask for a hint</strong> under a lesson activity.</p></section>
-<section class="panel section" aria-labelledby="catalog-title"><h2 id="catalog-title">Spring lesson catalog</h2><p>Start any lesson marked Ready to try. Your practice is saved on this device.</p><ul class="agenda" id="catalog"></ul></section>
 <section class="panel"><h2>Spring schedule</h2><ul class="agenda" id="schedule"></ul><p class="muted">Attend the February 10 or February 11 session assigned to your section. Both sessions cover the same two lessons.</p></section>
 </div>
+<div id="catalog-view" hidden><div class="lesson-cards section" id="lesson-cards"></div></div>
 <div class="layout" id="lesson" hidden><aside class="sidebar"><h3 id="lesson-heading">Goal setting</h3><progress class="progress" max="4" value="0" aria-label="Lesson progress"></progress><p class="muted" id="progress-label"></p><div class="step-list" id="steps"></div></aside><section class="panel" id="topic" aria-labelledby="topic-title"></section></div>
 <footer class="foot">Practice answers stay in this browser. Sign in for assigned work. <button class="quiet" id="reset" type="button">Reset local practice</button><p id="reset-status" role="status"></p></footer>
 </main>
@@ -180,12 +179,13 @@ function view(name,id=active){
  pendingTutorRequest?.abort();
  active=id;topics=lessons[id].topics;state=states[id];
  const lesson=name==="lesson";
- el("home").hidden=lesson;
+ el("home").hidden=name!=="home";
+ el("catalog-view").hidden=name!=="catalog";
  el("lesson").hidden=!lesson;
- el("page-title").textContent=lesson?lessons[id].title:"Spring learning dashboard";
+ el("page-title").textContent=lesson?lessons[id].title:name==="catalog"?"Spring lessons":"Spring learning dashboard";
  el("lesson-heading").textContent=lessons[id].title;
- el("hero-copy").textContent=lesson?lessons[id].intro:"See the spring schedule and try five self-paced lessons as a student.";
- document.querySelectorAll("nav [data-view]").forEach(b=>{if(b.dataset.view===name)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
+ el("hero-copy").textContent=lesson?lessons[id].intro:name==="catalog"?"Choose a lesson to start or resume. Sign in for assigned work.":"See the spring schedule and try five self-paced lessons as a student.";
+ document.querySelectorAll("nav [data-view]").forEach(b=>{if(b.dataset.view===(lesson?"catalog":name))b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});
  if(lesson)render();
  el("page-title").focus();
 }
@@ -196,7 +196,7 @@ function renderSteps(){const list=el("steps");list.replaceChildren();topics.forE
 function advance(i){state.position=i+1;save();render(true)}
 function renderActivity(activity,i,box,feedback,actions){
  const hasNext=i+1<topics.length;
- const next=btn(hasNext?"Next step":"Back to cohort","quiet",()=>hasNext?advance(i):view("home"));
+ const next=btn(hasNext?"Next step":"Back to lessons","quiet",()=>hasNext?advance(i):view("catalog"));
  next.disabled=!state.done.includes(i);
  const mark=()=>{finish(i);next.disabled=false;};
  const remembered=state.practice[i]||[];
@@ -426,23 +426,24 @@ function render(focus=false){
  }
  box.append(feedback,actions,renderTutor(active,topic.name));if(focus)title.focus();
 }
-for(const [id,label] of catalog){
- const row=t("li","");
- const ready=Object.entries(lessons).find(([,lesson])=>lesson.number===id);
- const availability=t("span",id==="02"?"Instructor-led":ready?"Ready to try":"In development");availability.className="date";
- row.append(availability,ready?btn(label,"quiet",()=>view("lesson",ready[0])):t("span",label));el("catalog").append(row);
-}
 for(const [date,label] of calendar){const li=document.createElement("li");const dt=t("span",date);dt.className="date";li.append(dt,t("span",label));el("schedule").append(li)}
 document.querySelectorAll("[data-view]").forEach(button=>button.addEventListener("click",()=>view(button.dataset.view)));
-for(const [id,lesson] of Object.entries(lessons)){
+for(const [number,label] of catalog){
+ const ready=Object.entries(lessons).find(([,lesson])=>lesson.number===number);
  const panel=t("section","");
  panel.className="panel";
- const title=t("h2",lesson.title);title.id=id+"-title";
+ const title=t("h2",number+" "+label);
+ title.id="catalog-lesson-"+number;
  panel.setAttribute("aria-labelledby",title.id);
- const date=t("div",lesson.date);date.className="eyebrow";
- const status=t("p","");status.id=id+"-progress";status.className="muted";
- const start=btn("Start lesson","primary",()=>view("lesson",id));start.id=id+"-start";
- panel.append(date,title,t("p",lesson.intro),status,start);
+ if(ready){
+   const [id,lesson]=ready;
+   const date=t("div",lesson.date);date.className="eyebrow";
+   const status=t("p","");status.id=id+"-progress";status.className="muted";
+   const start=btn("Start lesson","primary",()=>view("lesson",id));start.id=id+"-start";
+   panel.append(date,title,t("p",lesson.intro),status,start);
+ }else{
+   panel.append(title,t("p",number==="02"?"Instructor-led":"Sign in to see this lesson in your assigned course."));
+ }
  el("lesson-cards").append(panel);
 }
 el("reset").addEventListener("click",()=>{

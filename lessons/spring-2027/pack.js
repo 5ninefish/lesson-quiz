@@ -82,6 +82,7 @@ if (!pack) {
 } else {
   const state = load();
   const presented = packPresentation(pack);
+  rootEl.appendChild(el("a", { href: "../../index.html?view=lessons" }, "Back to lessons"));
   rootEl.appendChild(el("p", { class: "kicker" }, presented.kicker));
   if (presented.draftLabel) rootEl.appendChild(el("p", { class: "draft-label" }, presented.draftLabel));
   rootEl.appendChild(el("h1", {}, pack.title));
@@ -112,17 +113,60 @@ if (!pack) {
     });
     rootEl.appendChild(media);
   }
-  const savedCount = pack.topics.filter(function (topic) { return state[topic.id] && String(state[topic.id]).trim().length > 0; }).length;
-  rootEl.appendChild(el("p", { id: "progress" }, savedCount + " of " + pack.topics.length + " saved on this browser."));
-  pack.topics.forEach(function (topic) {
-    const card = el("article", {});
-    card.appendChild(el("h2", {}, topic.title));
+  const sidebar = el("aside", { class: "lesson-sidebar", "aria-labelledby": "steps-heading" });
+  const progress = el("progress", { class: "lesson-progress", max: pack.topics.length, "aria-label": "Steps with saved work" });
+  const progressLabel = el("p", { id: "progress", role: "status" });
+  const steps = el("nav", { class: "lesson-steps", "aria-label": "Lesson steps" });
+  sidebar.append(el("h2", { id: "steps-heading" }, "Lesson steps"), progress, progressLabel, steps);
+  const tasks = el("div", {});
+  const layout = el("div", { class: "lesson-layout" });
+  layout.append(sidebar, tasks);
+  rootEl.appendChild(layout);
+
+  const stepButtons = [];
+  const stepCards = [];
+  const stepLabels = [];
+  const hasSavedWork = (topic) => Boolean(String(state[topic.id] || "").trim());
+
+  function updateProgress() {
+    const savedCount = pack.topics.filter(hasSavedWork).length;
+    progress.value = savedCount;
+    progressLabel.textContent = savedCount + " of " + pack.topics.length + " steps with saved work";
+    pack.topics.forEach((topic, index) => {
+      stepLabels[index].textContent = hasSavedWork(topic) ? "Work saved" : "Step " + (index + 1);
+    });
+  }
+
+  function showStep(selected, focusTitle) {
+    stepCards.forEach((card, index) => {
+      const current = selected === index;
+      card.hidden = !current;
+      if (current) stepButtons[index].setAttribute("aria-current", "step");
+      else stepButtons[index].removeAttribute("aria-current");
+    });
+    if (focusTitle) stepCards[selected].querySelector("h2").focus();
+  }
+
+  pack.topics.forEach(function (topic, index) {
+    const headingId = "lesson-step-" + topic.id;
+    const boxId = "lesson-response-" + topic.id;
+    const stepButton = el("button", { type: "button", class: "lesson-step", "aria-controls": headingId + "-panel" }, topic.title);
+    const stepLabel = el("small", {});
+    stepButton.appendChild(stepLabel);
+    stepButton.addEventListener("click", () => showStep(index, true));
+    stepButtons.push(stepButton);
+    stepLabels.push(stepLabel);
+    steps.appendChild(stepButton);
+
+    const card = el("article", { id: headingId + "-panel", "aria-labelledby": headingId, hidden: "" });
+    card.appendChild(el("h2", { id: headingId, tabindex: "-1" }, topic.title));
     topic.body.forEach(function (paragraph) { card.appendChild(el("p", {}, paragraph)); });
-    const box = el("textarea", { rows: "5" });
+    card.appendChild(el("label", { class: "lesson-prompt", for: boxId }, topic.prompt || "Your response"));
+    const box = el("textarea", { id: boxId, rows: "5" });
     box.value = state[topic.id] || "";
     card.appendChild(box);
-    const button = el("button", { type: "button" }, topic.save);
-    const note = el("p", { class: "note" }, state[topic.id] ? "Saved on this browser." : "");
+    const button = el("button", { type: "button", class: "primary" }, topic.save);
+    const note = el("p", { class: "note", role: "status" }, state[topic.id] ? "Saved on this browser." : "");
     button.addEventListener("click", function () {
       const value = box.value.trim();
       if (!value) {
@@ -131,6 +175,7 @@ if (!pack) {
       }
       state[topic.id] = value;
       save(state);
+      updateProgress();
       note.textContent = "Saving…";
       recordTopic(topic.id, value).then(function (saved) {
         if (saved.ok && saved.where === "service") note.textContent = "Saved.";
@@ -139,14 +184,20 @@ if (!pack) {
         else if (saved.error === "text") note.textContent = "Write a full answer, then save.";
         else if (saved.error === "browser") note.textContent = "Saved on this browser. Sign in to record it for your instructor.";
         else note.textContent = "Not recorded yet. The draft stays on this browser.";
-        const done = pack.topics.filter(function (item) { return state[item.id] && String(state[item.id]).trim(); }).length;
-        const progress = document.getElementById("progress");
-        progress.textContent = saved.where === "service"
-          ? done + " of " + pack.topics.length + " saved."
-          : done + " of " + pack.topics.length + " on this browser.";
       });
     });
-    card.append(button, note);
-    rootEl.appendChild(card);
+    const actions = el("div", { class: "lesson-actions" });
+    actions.appendChild(button);
+    if (index < pack.topics.length - 1) {
+      const next = el("button", { type: "button", class: "quiet" }, "Next step");
+      next.addEventListener("click", () => showStep(index + 1, true));
+      actions.appendChild(next);
+    }
+    card.append(actions, note);
+    stepCards.push(card);
+    tasks.appendChild(card);
   });
+  updateProgress();
+  const firstUnfinished = pack.topics.findIndex((topic) => !hasSavedWork(topic));
+  showStep(Math.max(0, firstUnfinished), false);
 }

@@ -595,7 +595,9 @@ function pageSearch() {
 }
 
 function requestedDashboardSection() {
-  return pageSearch().get('view') === 'tests' ? 'tests' : '';
+  const view = pageSearch().get('view');
+  if (view === 'lessons') return 'course';
+  return view === 'tests' ? 'tests' : '';
 }
 
 function shouldShowGuest() {
@@ -612,7 +614,7 @@ function showGuest() {
   document.getElementById('view-login').classList.add('hidden');
   document.getElementById('portal').classList.add('hidden');
   guest.classList.remove('hidden');
-  if (!frame.hasAttribute('src')) frame.src = './lessons/spring-2027/index.html?v=tests-staff';
+  if (!frame.hasAttribute('src')) frame.src = './lessons/spring-2027/index.html?v=course-list';
 }
 
 function show(id) {
@@ -1666,7 +1668,7 @@ function renderLessonGrid() {
         };
       }) : []);
   const groups = sectionGroups(testsOnly ? [] : lessons, tests).filter(function (group) {
-    return testsOnly || section === 'home' || section === 'lessons' || section === group.id;
+    return testsOnly || section === 'home' || section === 'course' || section === 'lessons' || section === group.id;
   });
   if (!groups.length) {
     const empty = document.createElement('p');

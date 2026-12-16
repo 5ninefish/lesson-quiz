@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import * as springCourse from "../../../lessons/spring-2027/course.mjs";
+import { PACKS, packPresentation } from "../../../lessons/spring-2027/packs.mjs";
 
 const dashboardHtml = readFileSync("index.html", "utf8");
 const dashboards: Window[] = [];
@@ -40,7 +41,7 @@ it("opens practice inside the student dashboard with no sign-in or student reque
   const page = window.document;
   expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
   expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
-  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-staff");
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=course-list");
   expect(window.fetch).not.toHaveBeenCalled();
 });
 
@@ -71,6 +72,11 @@ it("provides five spring activities and routes sign-in back to the dashboard ent
   expect(tests?.textContent).toBe("Tests");
   expect(tests?.href).toBe("https://school.example/lesson-quiz/?view=tests");
   expect(tests?.target).toBe("_top");
+  const lessonsTab = window.document.querySelector<HTMLButtonElement>('nav [data-view="catalog"]')!;
+  lessonsTab.click();
+  expect(window.document.getElementById("lesson")?.hidden).toBe(true);
+  expect(window.document.getElementById("catalog-view")?.hidden).toBe(false);
+  expect(window.document.querySelectorAll("#lesson-cards h2")).toHaveLength(17);
   expect(window.document.querySelectorAll("#lesson-cards button")).toHaveLength(5);
   (window.document.getElementById("statement-start") as HTMLButtonElement).click();
   expect(window.document.getElementById("page-title")?.textContent).toBe("Personal Statement");
@@ -253,7 +259,7 @@ it("leaves a normal visitor on the student landing page with an unused staff tok
     "hokulani-staff-preview-token": "fixture-token",
   });
   expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
-  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-staff");
+  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=course-list");
 });
 
 it("opens assigned Tests immediately after signing in from the public Tests link", async () => {
@@ -273,4 +279,28 @@ it("opens assigned Tests immediately after signing in from the public Tests link
   expect(page.querySelector("#student-nav [aria-current='page']")?.textContent).toBe("Tests");
   expect(page.getElementById("lesson-grid")?.textContent).toContain("Assigned PRE");
   expect(page.getElementById("lesson-grid")?.textContent).toContain("Assigned POST");
+});
+
+it("opens the first unsaved lesson step and updates progress when work is saved", async () => {
+  const html = readFileSync("lessons/spring-2027/pack.html", "utf8");
+  const { window } = new JSDOM(html, {
+    url: "https://school.example/lesson-quiz/lessons/spring-2027/pack.html?id=04",
+    runScripts: "dangerously",
+    beforeParse(window: Window) { window.fetch = vi.fn(); },
+  });
+  dashboards.push(window);
+  const [first, second] = PACKS["04"].topics;
+  window.localStorage.setItem("hokulani-spring-pack-04", JSON.stringify({ [first.id]: "Saved answer" }));
+  const script = readFileSync("lessons/spring-2027/pack.js", "utf8").split("\n").slice(1).join("\n");
+  (window as unknown as { Function: FunctionConstructor }).Function("PACKS", "packPresentation", script)(PACKS, packPresentation);
+
+  const page = window.document;
+  expect(page.querySelector("progress")?.value).toBe(1);
+  expect(page.querySelector("article:not([hidden]) h2")?.textContent).toBe(second.title);
+  expect(page.querySelector("nav [aria-current='step']")?.textContent).toContain(second.title);
+  const answer = page.querySelector<HTMLTextAreaElement>("article:not([hidden]) textarea")!;
+  answer.value = "My second saved answer";
+  page.querySelector<HTMLButtonElement>("article:not([hidden]) .primary")!.click();
+  await vi.waitFor(() => expect(page.querySelector("progress")?.value).toBe(2));
+  expect(JSON.parse(window.localStorage.getItem("hokulani-spring-pack-04") || "{}")[first.id]).toBe("Saved answer");
 });
