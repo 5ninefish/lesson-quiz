@@ -40,7 +40,7 @@ it("opens practice inside the student dashboard with no sign-in or student reque
   const page = window.document;
   expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
   expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
-  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-nav");
   expect(window.fetch).not.toHaveBeenCalled();
 });
 
@@ -249,7 +249,7 @@ it("leaves a normal visitor on the student landing page with an unused staff tok
     "hokulani-staff-preview-token": "fixture-token",
   });
   expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
-  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/");
+  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=tests-nav");
 });
 
 it("opens assigned Tests immediately after signing in from the public Tests link", async () => {
