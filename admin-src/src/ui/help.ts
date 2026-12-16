@@ -40,12 +40,12 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
   programs: {
     title: "Programs",
     body: [
-      "Hōkūlani is the whole program. Each card here is a cohort inside it, for example Hōkūlani Fall Interns. Everyone in a cohort gets the same tests.",
+      "Hōkūlani is the whole program. Each card here is a current cohort. Tier 2 Spring 2027 is the cohort for this term. Everyone in a cohort gets the same tests.",
       "",
-      "Open dashboard — switch Roster, Releases, Results, and Missing tests to this cohort.",
+      "Open dashboard — switch Roster, Tests, Results, and Missing tests to this cohort.",
       "Copy student link — send this. It does not include a password.",
       "Edit assignments — change who is in this cohort and which tests it uses. It does not create a new cohort.",
-      "Create program — add a cohort, such as Hōkūlani Fall Interns. Do this only when you mean a new cohort.",
+      "Create program — add a cohort, such as Tier 2 Spring 2027. Do this only when you mean a new cohort.",
       "Archive — hide it. Records stay. You cannot reuse the same program id.",
       "",
       "You cannot give one student a different test list from everyone else in the same cohort. Put them in another cohort if they need a different set.",
@@ -143,9 +143,9 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
   wizard: {
     title: "Edit assignments / create a cohort",
     body: [
-      "Five steps. Name the cohort, not the whole program. Example: Hōkūlani Fall Interns. Hōkūlani is the program.",
+      "Five steps. Name the cohort, not the whole program. Example: Tier 2 Spring 2027. Hōkūlani is the program.",
       "",
-      "1. Name. The short id cannot be changed later. Use something like hokulani-fall-interns.",
+      "1. Name. The short id cannot be changed later. Use something like tier-2-spring-2027.",
       "2. Check the students who belong in this cohort. Search stays put while you type.",
       "3. Check the tests. L1, L2, L3… are the lesson codes, sitting between the box and the title. L1 is Soil, L2 Coral, L3 Computer Science, L4 Astronomy, L5 Health, L6 Digital Media.",
       "4. For each test: open, closed, or a window; max attempts; timer in minutes.",
@@ -176,9 +176,9 @@ const HELP: Record<HelpTopic, { title: string; body: string }> = {
 
 export const SPREADSHEET_GUIDE = [
   "Use this dashboard. The workbook is the record behind it, not the place to schedule a lesson.",
-  "Programs chooses the cohort. Tier 2 Spring 2027 is the active cohort. Hōkūlani Fall Interns stays in the workbook for history and is not in the program picker.",
-  "Lessons sets when a lesson opens and closes. Tests sets PRE and POST, including a makeup window for the cohort, a section, or one student.",
-  "Roster is where a student is placed in a section. A section is a name you choose, such as a campus. A username is the sign-in on the Students tab. Students with no section stay listed as Unassigned.",
+  "Programs chooses the cohort. Tier 2 Spring 2027 is the active cohort. Open the Spring tabs linked on this page. The first spreadsheet tab is the older science roster.",
+  "Lessons sets when a lesson opens and closes. Tests sets PRE and POST with Visible from, Due, and Access close for the cohort, a section, or one student.",
+  "Roster is where a student is placed in a section. Section means the cohort session group. Feb 10 session and Feb 11 session set the section-specific POST windows. Students with no section stay Unassigned.",
   "Missing work shows who has not submitted an assigned assessment. Filter by any part of the username.",
   "Do not run setup(). It closes tests.",
 ].join("\n\n");

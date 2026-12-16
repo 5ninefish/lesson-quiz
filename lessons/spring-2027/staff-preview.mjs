@@ -6,11 +6,19 @@ export const TOKEN_KEY = "hokulani-staff-preview-token";
 export const ACTOR_KEY = "hokulani-staff-actor";
 const PROGRAM_ID = "tier-2-spring-2027";
 const SHEET_ID = "1wFjzB6PgjhZjHWBcgLLVOa1TtBvaEDqoV8PGFYoX3EI";
-const RANGE = "ExamPreview!A:G";
-const UNSCORED = { "COL-PAY": true, "COL-CAREER": true };
+const RANGE = "ExamPreview!A:I";
+const KEY_RANGE = "ExamKeys!A:C";
+const UNSCORED = {
+  "COL-PAY": "Ways to Pay has no verified staff key.",
+  "COL-CAREER": "STEM Careers has no verified staff key.",
+};
 
 export function unscoredTest(testId) {
   return !!UNSCORED[String(testId || "").trim().toUpperCase()];
+}
+
+export function unscoredReason(testId) {
+  return UNSCORED[String(testId || "").trim().toUpperCase()] || "";
 }
 
 export function readToken() {
@@ -36,6 +44,7 @@ export function questionsFromValues(values, testId) {
   const headered = header.indexOf("lesson") >= 0 && header.indexOf("question") >= 0;
   const start = headered ? 1 : 0;
   const lessonCol = headered ? header.indexOf("lesson") : 0;
+  const numCol = headered && header.indexOf("q#") >= 0 ? header.indexOf("q#") : 1;
   const promptCol = headered ? header.indexOf("question") : 2;
   const optionCols = ["a", "b", "c", "d", "e", "f"].map((letter) => header.indexOf(letter)).filter((index) => index >= 0);
   const questions = [];
@@ -48,9 +57,35 @@ export function questionsFromValues(values, testId) {
       const choice = String(row[index] || "").trim();
       if (choice) options.push(choice);
     }
-    questions.push({ prompt: String(row[promptCol] || "").trim(), options });
+    questions.push({
+      number: String(row[numCol] || questions.length + 1).trim(),
+      prompt: String(row[promptCol] || "").trim(),
+      options,
+    });
   }
   return questions;
+}
+
+export function lettersFromKeyRows(values, testId) {
+  const want = String(testId || "").trim().toUpperCase();
+  const rows = values || [];
+  const letters = {};
+  if (!want || !rows.length) return { verified: false, letters };
+  const header = (rows[0] || []).map((cell) => String(cell || "").trim().toLowerCase());
+  const headered = header.indexOf("testid") >= 0 && header.indexOf("letter") >= 0;
+  const start = headered ? 1 : 0;
+  const testCol = headered ? header.indexOf("testid") : 0;
+  const numCol = headered ? header.indexOf("q") : 1;
+  const letterCol = headered ? header.indexOf("letter") : 2;
+  for (let i = start; i < rows.length; i++) {
+    const row = rows[i] || [];
+    if (String(row[testCol] || "").trim().toUpperCase() !== want) continue;
+    const letter = String(row[letterCol] || "").trim().toUpperCase();
+    const number = String(row[numCol] || "").trim();
+    if (!number || !/^[A-F]$/.test(letter)) continue;
+    letters[number] = letter;
+  }
+  return { verified: Object.keys(letters).length > 0, letters };
 }
 
 export async function fetchExam(token, testId) {
@@ -60,6 +95,23 @@ export async function fetchExam(token, testId) {
   if (!res.ok) return { ok: false, error: "not_allowed", questions: [] };
   const data = await res.json();
   return { ok: true, questions: questionsFromValues(data.values || [], testId) };
+}
+
+export async function fetchStaffKey(token, testId) {
+  const reason = unscoredReason(testId);
+  if (reason) return { ok: true, verified: false, letters: {}, reason };
+  if (!token) return { ok: false, error: "sign_in", verified: false, letters: {}, reason: "" };
+  const url = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent(KEY_RANGE);
+  const res = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+  if (!res.ok) return { ok: false, error: "not_allowed", verified: false, letters: {}, reason: "The staff key could not be read. Correct answers are not marked." };
+  const data = await res.json();
+  const parsed = lettersFromKeyRows(data.values || [], testId);
+  return {
+    ok: true,
+    verified: parsed.verified,
+    letters: parsed.letters,
+    reason: parsed.verified ? "" : "No verified staff key for this form. Correct answers are not marked.",
+  };
 }
 
 export function actorId() {
@@ -253,18 +305,19 @@ export async function savePractice(token, kind, key, status, payload) {
   return { ok: res.ok };
 }
 
-export function renderExam(parent, phase, title, questions, unscored) {
+export function renderExam(parent, phase, title, questions, key) {
+  const verified = !!(key && key.verified);
+  const letters = (key && key.letters) || {};
   const heading = document.createElement("h1");
   heading.textContent = phase + " · " + title;
   parent.appendChild(heading);
   const note = document.createElement("p");
-  note.textContent = "Read-only staff preview. This does not start an attempt or submit answers. The answer key is not on this page.";
+  note.textContent = "Staff preview. This does not start an attempt or submit answers.";
   parent.appendChild(note);
-  if (unscored) {
-    const unscored = document.createElement("p");
-    unscored.textContent = "Unscored. Staff have not marked an answer key for this form.";
-    parent.appendChild(unscored);
-  }
+  const keyNote = document.createElement("p");
+  if (verified) keyNote.textContent = "The correct choice is marked from the staff key.";
+  else keyNote.textContent = (key && key.reason) || "No verified staff key for this form. Correct answers are not marked.";
+  parent.appendChild(keyNote);
   if (!questions.length) {
     const empty = document.createElement("p");
     empty.textContent = "No items were returned for this assessment.";
@@ -276,9 +329,18 @@ export function renderExam(parent, phase, title, questions, unscored) {
     const legend = document.createElement("legend");
     legend.textContent = (index + 1) + ". " + question.prompt;
     block.appendChild(legend);
-    (question.options || []).forEach(function (option) {
+    const marked = verified ? letters[String(question.number || index + 1)] : "";
+    (question.options || []).forEach(function (option, choiceIndex) {
       const line = document.createElement("p");
-      line.textContent = option;
+      const letter = "ABCDEF"[choiceIndex] || "";
+      if (marked && letter === marked) {
+        const strong = document.createElement("strong");
+        strong.textContent = option;
+        line.appendChild(strong);
+        line.appendChild(document.createTextNode(" Correct answer"));
+      } else {
+        line.textContent = option;
+      }
       block.appendChild(line);
     });
     parent.appendChild(block);

@@ -65,6 +65,19 @@ export function workbookUrl(spreadsheetId: string = PROGRAM.spreadsheetId): stri
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit`;
 }
 
+/** Tabs the live Tier 2 Spring 2027 dashboard reads. gid values are from that workbook. */
+export const SPRING_WORKBOOK_TABS = {
+  programs: 867305016,
+  students: 686971097,
+  tests: 398353088,
+  lessons: 1017815511,
+  overrides: 1205533980,
+} as const;
+
+export function workbookTabUrl(gid: number, spreadsheetId: string = PROGRAM.spreadsheetId): string {
+  return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/edit#gid=${gid}`;
+}
+
 export const WRITE_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 export const READ_SCOPES =
   "openid email profile https://www.googleapis.com/auth/drive.metadata.readonly https://www.googleapis.com/auth/spreadsheets.readonly";

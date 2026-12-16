@@ -207,6 +207,16 @@ td.time-left.up { font-weight: 650; }
   padding: 12px 22px; border-top: 1px solid var(--line); background: var(--paper);
   font-size: 11px; color: var(--muted);
 }
+.student-lesson-row { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
+.student-lesson-row .lesson-title { text-align: left; }
+.student-lesson-row .lesson-status { text-align: right; white-space: nowrap; }
+.assigned-tests { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.completed-results { min-width: 12rem; }
+select.student-choice { display: none; }
+[role="listbox"] { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); background: var(--paper); max-height: 180px; overflow: auto; }
+[role="listbox"]:empty { display: none; }
+[role="option"] { padding: 8px 10px; cursor: pointer; }
+[role="option"][aria-selected="true"] { background: var(--soft); }
 @media (max-width: 900px) {
   .layout { grid-template-columns: 1fr; }
   nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--line); padding: 8px; }

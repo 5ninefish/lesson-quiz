@@ -16,7 +16,7 @@ describe("Hawaii schedule times", () => {
       ["Lesson", "Q#", "Question", "A", "B", "Correct"],
       ["COL-APP", "1", "Stem", "One", "Two", "SECRET-KEY"],
     ], "COL-APP");
-    expect(questions).toEqual([{ prompt: "Stem", options: ["One", "Two"] }]);
+    expect(questions).toEqual([{ number: "1", prompt: "Stem", options: ["One", "Two"] }]);
     expect(JSON.stringify(questions)).not.toContain("SECRET-KEY");
   });
 });

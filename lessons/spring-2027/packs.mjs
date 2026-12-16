@@ -5,9 +5,14 @@ export const PACKS = {
     title: "Goal Setting (Hōkūlani Mindset)",
     minutes: "about 50",
     source: "Hōkūlani Mindset lesson plan. The five profile areas are the ones named for the July 2026 handout.",
+    visual: {
+      src: "media/01-five-areas.svg",
+      alt: "Five profile areas in a row: willingness to learn, STEM skill, ethical conduct, collaboration, and problem solving.",
+      caption: "Rate each area Emerging, Growing, or Excelling. The picture names the areas. It does not rate you.",
+    },
     media: {
       label: "Turn an intention into a goal",
-      mp4: "/director-media/01-turn-an-intention-into-a-goal.mp4",
+      mp4: "media/01-turn-an-intention-into-a-goal.mp4",
       vtt: "media/01-turn-an-intention-into-a-goal.vtt",
       transcript: "media/01-turn-an-intention-into-a-goal.md",
     },
@@ -44,7 +49,7 @@ export const PACKS = {
     source: "Instructor introduction. The 2026 lesson-plan file was not readable, so this page does not invent a new rule from it.",
     media: {
       label: "Keep an accurate Daily Log",
-      mp4: "/director-media/02-keep-an-accurate-daily-log.mp4",
+      mp4: "media/02-keep-an-accurate-daily-log.mp4",
       vtt: "media/02-keep-an-accurate-daily-log.vtt",
       transcript: "media/02-keep-an-accurate-daily-log.md",
     },

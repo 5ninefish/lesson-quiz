@@ -280,8 +280,9 @@ describe("search input", () => {
     opts({ screen: "programs" });
     expect(document.body.textContent || "").toMatch(/Summer 2026/);
     expect(document.querySelector("main a")?.getAttribute("href") || "").toMatch(/docs.google.com\/spreadsheets/);
-    expect(document.body.textContent || "").toMatch(/Hōkūlani Fall Interns/);
-    expect(document.body.textContent || "").toMatch(/Open Post Test Master/);
+    expect(document.body.textContent || "").toMatch(/Tier 2 Spring 2027 workbook/);
+    expect(document.body.textContent || "").not.toMatch(/Hōkūlani Fall Interns/);
+    expect(document.querySelector("main a")?.getAttribute("href") || "").toMatch(/gid=867305016/);
     opts({ screen: "missing", selectedProgramId: "hokulani" });
     const links = document.querySelectorAll("main a[href*='program=hokulani']");
     expect(links.length).toBeGreaterThan(0);

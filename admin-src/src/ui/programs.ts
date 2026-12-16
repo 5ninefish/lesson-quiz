@@ -1,4 +1,4 @@
-import { PROGRAM, workbookUrl } from "../config";
+import { PROGRAM, SPRING_WORKBOOK_TABS, workbookTabUrl } from "../config";
 import { activePickerPrograms, isStaffClutterProgram } from "../programs/ids";
 import { summarizeProgram } from "../programs/summaries";
 import { instructorProgramUrl, studentProgramUrl } from "../programs/urls";
@@ -41,14 +41,21 @@ export function renderPrograms(
 ): void {
   pageHeading(main, "Programs", "programs");
   const guide = el("section", { class: "sheet-guide" });
-  guide.append(el("h2", {}, "Post Test Master"));
-  const link = el(
-    "a",
-    { id: "workbook-link", href: workbookUrl(PROGRAM.spreadsheetId), target: "_blank", rel: "noopener" },
-    "Open Post Test Master",
-  );
-  guide.append(link);
-  guide.append(el("p", { class: "muted" }, "The instructor dashboard and the student service both use this workbook."));
+  guide.append(el("h2", {}, "Tier 2 Spring 2027 workbook"));
+  guide.append(el("p", {}, "The live instructor dashboard and the Apps Script web app both use this file. Its title is still Post Test Master, and the first tab is the older science roster. Use the Spring tabs below. The September file named Post Test Master 9_16 is a separate copy."));
+  const tabs: Array<[string, number, string]> = [
+    ["Programs", SPRING_WORKBOOK_TABS.programs, "Cohort list. Tier 2 Spring 2027 is the current cohort."],
+    ["ProgramStudents", SPRING_WORKBOOK_TABS.students, "Usernames and section. Feb 10 session and Feb 11 session are stored as 2027-02-10 and 2027-02-11."],
+    ["ProgramTests", SPRING_WORKBOOK_TABS.tests, "PRE and POST visible-from, due, and access close for the cohort."],
+    ["ProgramLessons", SPRING_WORKBOOK_TABS.lessons, "Which lessons this cohort can open, and when."],
+    ["ReleaseOverrides", SPRING_WORKBOOK_TABS.overrides, "Section and student windows. A blank row is not an assignment."],
+  ];
+  for (const [label, gid, note] of tabs) {
+    const row = el("p");
+    row.append(el("a", { href: workbookTabUrl(gid, PROGRAM.spreadsheetId), target: "_blank", rel: "noopener" }, label));
+    row.append(document.createTextNode(` — ${note}`));
+    guide.append(row);
+  }
   guide.append(el("h2", {}, "How to use the spreadsheet"));
   const steps = el("div", { class: "help-body" });
   steps.textContent = SPREADSHEET_GUIDE;
@@ -91,14 +98,8 @@ export function renderPrograms(
     }
   }
 
-  const visible = snap.programs.filter((item) => !isStaffClutterProgram(item));
-  const history = visible.filter((item) => item.programId === "hokulani");
-  const current = visible.filter((item) => item.programId !== "hokulani");
-  if (history.length) {
-    main.append(el("h2", {}, "History"));
-    main.append(el("p", { class: "muted" }, "Hōkūlani Fall Interns stays for past results. It is not in the program picker. Spring routing uses Tier 2 Spring 2027."));
-  }
-  for (const program of [...current, ...history]) {
+  const visible = snap.programs.filter((item) => !isStaffClutterProgram(item) && item.programId !== "hokulani");
+  for (const program of visible) {
     const sum = summarizeProgram(snap, program);
     const card = el("section", { class: "program-card" });
     if (program.programId === selectedProgramId) card.classList.add("selected");

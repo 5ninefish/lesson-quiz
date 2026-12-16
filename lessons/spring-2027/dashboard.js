@@ -281,7 +281,12 @@
     const hold = document.createElement("p");
     hold.textContent = "Loading " + row.phase + ".";
     grid.appendChild(hold);
-    window.HokuStaffPreview.fetchExam(token, row.assessmentId).then(function (result) {
+    Promise.all([
+      window.HokuStaffPreview.fetchExam(token, row.assessmentId),
+      window.HokuStaffPreview.fetchStaffKey(token, row.assessmentId),
+    ]).then(function (pair) {
+      const result = pair[0];
+      const key = pair[1];
       hold.remove();
       if (!result.ok) {
         const refusal = document.createElement("p");
@@ -289,7 +294,7 @@
         grid.appendChild(refusal);
         return;
       }
-      window.HokuStaffPreview.renderExam(grid, row.phase, row.title, result.questions);
+      window.HokuStaffPreview.renderExam(grid, row.phase, row.title, result.questions, key);
     });
   }
 

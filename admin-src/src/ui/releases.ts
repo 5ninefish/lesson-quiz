@@ -1,9 +1,10 @@
-import { fetchExam, renderExam, unscoredTest } from "../../../lessons/spring-2027/staff-preview.mjs";
+import { fetchExam, fetchStaffKey, renderExam } from "../../../lessons/spring-2027/staff-preview.mjs";
+import { studentSuggestions } from "../programs/student-match";
 import { getAccessToken } from "../auth/google-token";
 import { formatHstLabel, hstInputToIso, isoToHstInput } from "../programs/hst";
 import { phaseOf, secondsToMinutes } from "../programs/ids";
 import { releaseMutation } from "../releases/mutations";
-import { usesSpringSchedule } from "../spring/schedule";
+import { sectionOptionLabel, usesSpringSchedule } from "../spring/schedule";
 import type { DashboardSnapshot, MutationPreview, ProgramTestView } from "../types";
 import { effectiveReleaseWindow } from "../workbook/release-windows";
 import { confirmDialog } from "./dialogs";
@@ -109,7 +110,6 @@ function testCard(
   };
   add("Open now", () => previewAction(t, "open", actor, onApply));
   add("Close now", () => previewAction(t, "close", actor, onApply));
-  add("Schedule window", () => schedule(t, actor, onApply));
   add("Set attempts", () => attempts(t, actor, onApply));
   add("Set time limit", () => timer(t, actor, onApply));
   add("Return to legacy default", () => previewAction(t, "unset", actor, onApply));
@@ -144,25 +144,6 @@ function previewAction(
     title: `${verb} ${t.title}`,
     body: `${t.title} is ${t.manual} and will become ${planned.next.manual}.\n\nThis saves on the workbook this page is reading.`,
     confirmLabel: verb === "Open" ? "Open test" : "Save",
-    onConfirm: () => onApply(planned.preview),
-  });
-}
-
-function schedule(t: ProgramTestView, actor: string, onApply: (preview: MutationPreview) => void): void {
-  const openAt = window.prompt("Open at", t.openAt) || "";
-  const closeAt = window.prompt("Close at", t.closeAt) || "";
-  const planned = releaseMutation({
-    current: t,
-    action: "schedule",
-    openAt,
-    closeAt,
-    actor,
-    nowHst: new Date().toISOString(),
-  });
-  confirmDialog({
-    title: `Schedule ${t.title}`,
-    body: `${openAt || "no open time"} → ${closeAt || "no close time"}\n\nThis saves on the workbook this page is reading.`,
-    confirmLabel: "Save",
     onConfirm: () => onApply(planned.preview),
   });
 }
@@ -213,8 +194,11 @@ function windowForm(
 ): HTMLElement {
   const phase = phaseOf(t.phase);
   const box = el("div", { class: "release-window" });
-  box.append(el("h3", {}, "Makeup window"));
-  box.append(el("p", { class: "muted" }, "Set visible-from, due, and access close for the cohort, one section, or one named student. A student window wins, then the section, then the cohort. Clearing a window falls back to the next level. Due does not open or close access."));
+  box.append(el("h3", {}, "Visible from, due, and access close"));
+  box.append(el("p", { class: "muted" }, "These three times are the schedule. A student window wins, then the section, then the cohort. Clearing a window falls back to the next level. Due does not open or close access. Open now and Close now still change the manual state without typing dates."));
+  if ((t.testId === "COL-SERV" || t.testId === "COL-EARLY") && phase === "POST") {
+    box.append(el("p", {}, "Automatic section schedule: a student in the Feb 10 session opens on Feb 10, and a student in the Feb 11 session opens on Feb 11. Unassigned students stay closed until a section or a student window is saved."));
+  }
   const scope = el("select", { id: `window-scope-${t.rowNumber}` }) as HTMLSelectElement;
   scope.append(el("option", { value: "cohort" }, "Cohort"));
   scope.append(el("option", { value: "section" }, "Section"));
@@ -223,22 +207,83 @@ function windowForm(
   const sections = [...new Set(members.map((row) => (row.sectionId || "").trim()).filter(Boolean))].sort();
   const section = el("select", { id: `window-section-${t.rowNumber}` }) as HTMLSelectElement;
   section.append(el("option", { value: "" }, sections.length ? "Choose a section" : "No sections assigned yet"));
-  for (const id of sections) section.append(el("option", { value: id }, id));
-  const userSearch = el("input", { id: `window-user-search-${t.rowNumber}`, type: "search", placeholder: "Search students" }) as HTMLInputElement;
-  const username = el("select", { id: `window-user-${t.rowNumber}` }) as HTMLSelectElement;
-  const fillStudents = () => {
-    const q = userSearch.value.trim().toLowerCase();
-    const current = username.value;
-    username.replaceChildren();
-    username.append(el("option", { value: "" }, "Choose a student"));
-    for (const row of members) {
-      if (q && !row.username.toLowerCase().includes(q)) continue;
-      username.append(el("option", { value: row.username }, row.sectionId ? `${row.username} · ${row.sectionId}` : `${row.username} · Unassigned`));
+  for (const id of sections) section.append(el("option", { value: id }, sectionOptionLabel(id)));
+  const emailOf = new Map(snap.students.map((student) => [student.username, student.email || ""]));
+  const cohortRows = members.map((row) => ({
+    username: row.username,
+    email: emailOf.get(row.username) || "",
+    sectionId: row.sectionId || "",
+  }));
+  const userSearch = el("input", {
+    id: `window-user-search-${t.rowNumber}`,
+    type: "search",
+    placeholder: "Type a name, email, or section",
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": "false",
+  }) as HTMLInputElement;
+  const username = el("select", { id: `window-user-${t.rowNumber}`, class: "student-choice" }) as HTMLSelectElement;
+  username.append(el("option", { value: "" }, "Choose a student"));
+  const suggest = el("ul", { id: `window-user-list-${t.rowNumber}`, role: "listbox" });
+  const suggestNote = el("p", { class: "muted", id: `window-user-note-${t.rowNumber}` });
+  let activeIndex = -1;
+  const paintSuggestions = () => {
+    const found = studentSuggestions(userSearch.value, cohortRows);
+    suggest.replaceChildren();
+    activeIndex = -1;
+    if (!userSearch.value.trim()) {
+      suggestNote.textContent = username.value ? `Selected ${username.value}` : "Suggestions stay inside this cohort.";
+      userSearch.setAttribute("aria-expanded", "false");
+      return;
     }
-    if (current) username.value = current;
+    if (found.empty) {
+      suggestNote.textContent = "No matches in this cohort.";
+      userSearch.setAttribute("aria-expanded", "false");
+      return;
+    }
+    suggestNote.textContent = "";
+    userSearch.setAttribute("aria-expanded", "true");
+    found.matches.forEach((row, index) => {
+      const item = el("li", { role: "option", id: `window-user-opt-${t.rowNumber}-${index}` }, `${row.username}${row.email ? ` · ${row.email}` : ""} · ${sectionOptionLabel(row.sectionId)}`);
+      item.onclick = () => chooseStudent(row.username);
+      suggest.append(item);
+    });
   };
-  fillStudents();
-  userSearch.addEventListener("input", fillStudents);
+  const chooseStudent = (value: string) => {
+    if (![...username.options].some((option) => option.value === value)) username.append(el("option", { value }, value));
+    username.value = value;
+    userSearch.value = value;
+    paintSuggestions();
+    loadScope();
+  };
+  userSearch.addEventListener("input", () => {
+    if (username.value && username.value !== userSearch.value.trim()) username.value = "";
+    paintSuggestions();
+  });
+  userSearch.addEventListener("keydown", (event) => {
+    const items = [...suggest.querySelectorAll("li")];
+    if (event.key === "Escape") {
+      suggest.replaceChildren();
+      userSearch.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (!items.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      activeIndex = event.key === "ArrowDown" ? Math.min(items.length - 1, activeIndex + 1) : Math.max(0, activeIndex - 1);
+      items.forEach((item, index) => item.setAttribute("aria-selected", index === activeIndex ? "true" : "false"));
+      userSearch.setAttribute("aria-activedescendant", items[activeIndex].id);
+    }
+    if (event.key === "Enter" && activeIndex >= 0) {
+      event.preventDefault();
+      const picked = foundUsername(items[activeIndex].textContent || "");
+      if (picked) chooseStudent(picked);
+    }
+  });
+  function foundUsername(label: string): string {
+    const name = label.split(" · ")[0].trim();
+    return cohortRows.some((row) => row.username === name) ? name : "";
+  }
   const openAt = el("input", { id: `window-open-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
   const dueAt = el("input", { id: `window-due-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
   const closeAt = el("input", { id: `window-close-${t.rowNumber}`, type: "datetime-local" }) as HTMLInputElement;
@@ -275,7 +320,7 @@ function windowForm(
     else if (stored) status.textContent = `Stored ${chosen} window. Clear falls back to the next level.`;
     else status.textContent = `No ${chosen} window yet. Dates shown are the cohort. Saving stores this ${chosen}.`;
   };
-  for (const node of [scope, section, username, openAt, dueAt, closeAt]) node.disabled = !canWrite;
+  for (const node of [scope, section, username, userSearch, openAt, dueAt, closeAt]) node.disabled = !canWrite;
   const save = el("button", { type: "button" }, "Save window") as HTMLButtonElement;
   save.disabled = !canWrite;
   scope.addEventListener("change", loadScope);
@@ -323,8 +368,9 @@ function windowForm(
   save.onclick = () => send(false);
   clear.onclick = () => send(true);
   loadScope();
+  paintSuggestions();
   box.append(
-    el("p", { class: "muted" }, "Times are Hawaii time. A section is a name assigned on Roster. A username is the student sign-in. Unassigned students stay in the list."),
+    el("p", { class: "muted" }, "Times are Hawaii time. Section means the student's cohort session group. Feb 10 session and Feb 11 session are the scheduled sessions that set the section-specific POST windows. Unassigned is a student with no session yet."),
     status,
     el("label", {}, "Scope "),
     scope,
@@ -332,6 +378,8 @@ function windowForm(
     section,
     el("label", {}, "Find student "),
     userSearch,
+    suggest,
+    suggestNote,
     username,
     el("label", {}, "Visible from "),
     openAt,
@@ -358,13 +406,13 @@ function showExamPreview(test: ProgramTestView): void {
     box.append(el("p", {}, "Sign in on this dashboard to preview the exam. A link alone does not open it."));
   } else {
     box.append(el("p", {}, "Loading."));
-    void fetchExam(token, test.testId).then((result) => {
+    void Promise.all([fetchExam(token, test.testId), fetchStaffKey(token, test.testId)]).then(([result, key]) => {
       box.querySelector("p")?.remove();
       if (!result.ok) {
         box.append(el("p", {}, "The instructor sign-in could not read this exam."));
         return;
       }
-      renderExam(box, phase, test.title, result.questions, unscoredTest(test.testId));
+      renderExam(box, phase, test.title, result.questions, key);
     });
   }
   overlay.append(box);

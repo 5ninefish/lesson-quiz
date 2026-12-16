@@ -86,6 +86,12 @@ if (!pack) {
   if (presented.draftLabel) rootEl.appendChild(el("p", { class: "draft-label" }, presented.draftLabel));
   rootEl.appendChild(el("h1", {}, pack.title));
   rootEl.appendChild(el("p", {}, pack.source + " Nothing you type here is sent to a roster."));
+  if (pack.visual) {
+    const figure = el("figure", { class: "media" });
+    figure.appendChild(el("img", { src: pack.visual.src, alt: pack.visual.alt }));
+    if (pack.visual.caption) figure.appendChild(el("figcaption", {}, pack.visual.caption));
+    rootEl.appendChild(figure);
+  }
   if (pack.media) {
     const media = el("section", { class: "media" });
     media.appendChild(el("h2", {}, pack.media.label));

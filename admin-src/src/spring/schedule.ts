@@ -9,6 +9,25 @@ export function usesSpringSchedule(programId: string): boolean {
   return programId === SPRING_PROGRAM_ID || programId === WALKTHROUGH_PROGRAM_ID;
 }
 
+/** Section ids that open the Feb 10 and Feb 11 POST windows in the student service. */
+export const SECTION_FEB_10 = "2027-02-10";
+export const SECTION_FEB_11 = "2027-02-11";
+
+export function sectionLabel(sectionId: string | null | undefined): string {
+  const id = String(sectionId || "").trim();
+  if (!id) return "Unassigned";
+  if (id === SECTION_FEB_10) return "Feb 10 session";
+  if (id === SECTION_FEB_11) return "Feb 11 session";
+  return id;
+}
+
+export function sectionOptionLabel(sectionId: string | null | undefined): string {
+  const id = String(sectionId || "").trim();
+  if (!id) return "Unassigned";
+  const label = sectionLabel(id);
+  return label === id ? id : `${label} · ${id}`;
+}
+
 /** Same staff form id for PRE and POST. No items and no keys. */
 export const WALKTHROUGH_ASSESSMENTS: ReadonlyArray<{ testId: TestId; title: string }> = [
   { testId: "COL-APP", title: "College Application & Resume Building" },

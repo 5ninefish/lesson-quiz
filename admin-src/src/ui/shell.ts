@@ -1,7 +1,7 @@
 import { PROGRAM } from "../config";
 import { TEST_TITLES } from "../ids";
 import { bestCompleteScores, formatScore } from "../reports/best-scores";
-import { activePickerPrograms, phaseOf } from "../programs/ids";
+import { activePickerPrograms, formatHst, phaseOf } from "../programs/ids";
 import { filterSnapshot } from "../programs/summaries";
 import type { DashboardSnapshot, LaunchPlan, MutationPreview } from "../types";
 import { toCsv, downloadCsv } from "../csv";
@@ -19,7 +19,7 @@ import { warnIfBrowserRefreshSignedOut } from "./relogin-warning";
 import { attemptDeadlineMs, formatClock, timeLeftText } from "../workbook/attempts";
 import { lessonRecords } from "../reports/lesson-status";
 import { reviewSit } from "../reports/item-review";
-import { SPRING_INSTRUCTOR_LESSONS, usesSpringSchedule } from "../spring/schedule";
+import { SPRING_INSTRUCTOR_LESSONS, sectionOptionLabel, usesSpringSchedule } from "../spring/schedule";
 import { PUBLISHED_LESSONS } from "../teaching";
 import { scoreDialog } from "./dialogs";
 
@@ -160,7 +160,7 @@ function renderRoster(
   writeEnabled: boolean,
 ): void {
   pageHeading(main, "Roster", "roster");
-  main.append(el("p", { class: "muted" }, "A username is the sign-in on the Students tab. A section is a name you assign here, such as a campus. Students with no section stay Unassigned. The list does not invent a section from the username. Click Lessons for that student's assigned, completed, and missing lessons."));
+  main.append(el("p", { class: "muted" }, "Section means the student's cohort session group. Feb 10 session (2027-02-10) and Feb 11 session (2027-02-11) are the scheduled sessions that set the section-specific POST windows. Unassigned means no session is stored. The list does not invent a section from the username. Click a username for that student's lessons."));
   const names = new Map(snap.programs.map((program) => [program.programId, program.programName || program.programId]));
   const activeByStudent = new Map<string, string[]>();
   for (const row of snap.programStudents) {
@@ -216,8 +216,8 @@ function renderRoster(
     ])].sort();
     const sectionPick = el("select", { "aria-label": `Section for ${s.username}` }) as HTMLSelectElement;
     sectionPick.append(new Option("Unassigned", ""));
-    for (const id of knownSections) sectionPick.append(new Option(id, id));
-    if (membership?.sectionId && !knownSections.includes(membership.sectionId)) sectionPick.append(new Option(membership.sectionId, membership.sectionId));
+    for (const id of knownSections) sectionPick.append(new Option(sectionOptionLabel(id), id));
+    if (membership?.sectionId && !knownSections.includes(membership.sectionId)) sectionPick.append(new Option(sectionOptionLabel(membership.sectionId), membership.sectionId));
     sectionPick.value = membership?.sectionId || "";
     sectionPick.disabled = !writeEnabled || !membership;
     sectionPick.onchange = () => onSaveSectionCb(programId, s.username, sectionPick.value);
@@ -262,8 +262,11 @@ function renderRoster(
       cell.colSpan = 5;
       if (!records.length) cell.append(el("p", {}, "No lessons are assigned."));
       for (const record of records) {
-        const completed = record.progress === "Lesson completed";
-        cell.append(el("p", {}, `${record.title}. Assigned. ${completed ? "Completed." : "Not completed."} ${record.assessment}.`));
+        const row = el("div", { class: "student-lesson-row" });
+        row.append(el("span", { class: "lesson-title" }, record.title));
+        const completed = record.progress === "Lesson completed" ? "Completed" : "Not completed";
+        row.append(el("span", { class: "lesson-status" }, `Assigned · ${completed} · ${record.assessment || "Assessment"}`));
+        cell.append(row);
       }
       detail.append(cell);
       tr.after(detail);
@@ -280,7 +283,22 @@ function renderRoster(
       window.open(studentTestUrl(programId, sel.value), "_blank", "noopener");
       sel.selectedIndex = 0;
     };
-    td.append(sel);
+    const done = el("details", { class: "completed-results" });
+    done.append(el("summary", {}, "Completed test results"));
+    const finished = snap.results.filter((result) =>
+      result.complete &&
+      result.programId === programId &&
+      result.username === s.username &&
+      (result.phase === "PRE" || result.phase === "POST"));
+    if (!finished.length) done.append(el("p", {}, "No completed PRE or POST results for this student."));
+    for (const result of finished) {
+      const titled = snap.programTests.find((test) => test.programId === programId && test.testId === result.testId && phaseOf(test.phase) === phaseOf(result.phase));
+      const score = result.scoreNum != null && result.scoreDen != null && result.scoreDen > 0 ? formatScore(result.scoreNum, result.scoreDen) : "Submitted";
+      done.append(el("p", {}, `${titled?.title || result.rawTestId || result.testId || "Assessment"} · ${phaseOf(result.phase)} · ${score} · ${formatHst(result.timestamp)}`));
+    }
+    const assigned = el("div", { class: "assigned-tests" });
+    assigned.append(sel, done);
+    td.append(assigned);
     tr.append(td);
     tb.append(tr);
   }
