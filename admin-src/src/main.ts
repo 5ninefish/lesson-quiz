@@ -23,7 +23,7 @@ import { activePickerPrograms, minutesToSeconds, phaseOf } from "./programs/ids"
 import { postInstructorCommand, type CommandResponse } from "./google/backend-client";
 import { executeBatchWrite, readRange } from "./google/batch-write";
 import { getAccessToken } from "./auth/google-token";
-import { TOKEN_KEY, writeToken } from "../../lessons/spring-2027/staff-preview.mjs";
+import { TOKEN_KEY } from "../../lessons/spring-2027/staff-preview.mjs";
 import type { ReleaseWindowRequest } from "./ui/releases";
 import { PUBLISHED_LESSONS } from "./teaching";
 import type { LessonDraft } from "./ui/lessons";
@@ -910,13 +910,12 @@ function openStudentSite(): void {
     paint();
     return;
   }
-  writeToken(token);
   try { sessionStorage.removeItem(PREVIEW_STORAGE_KEY); } catch { /* older snapshot is not the student contract */ }
   const url = new URL("../index.html", window.location.href);
   url.searchParams.set("staffPreview", "1");
-  const preview = window.open("", "hokulani-student-preview");
-  if (!preview) {
-    banner = { kind: "warn", text: "Allow pop-ups to open the student preview." };
+  const preview = window.open("about:blank", "_blank");
+  if (!preview || preview === window) {
+    banner = { kind: "warn", text: "Allow pop-ups to open the student preview. This dashboard stays signed in." };
     paint();
     return;
   }
@@ -924,7 +923,9 @@ function openStudentSite(): void {
     preview.sessionStorage.setItem(TOKEN_KEY, token);
     preview.location.replace(url.toString());
   } catch {
-    window.open(url.toString(), "_blank");
+    preview.close();
+    banner = { kind: "warn", text: "The student preview did not open. This dashboard stays signed in." };
+    paint();
   }
 }
 
