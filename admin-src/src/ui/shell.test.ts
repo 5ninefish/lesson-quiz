@@ -55,6 +55,64 @@ afterEach(() => {
 });
 
 describe("search input", () => {
+  it("keeps the last roster page filled", () => {
+    document.body.innerHTML = '<div id="app"></div>';
+    resetChromeForTests();
+    const base = buildSnapshot(observedWorkbook());
+    const students = Array.from({ length: 45 }, (_, i) => ({
+      ...base.students[0],
+      username: `student${String(i).padStart(3, "0")}`,
+      email: `s${i}@example.edu`,
+    }));
+    const snap = { ...base, students, programTablesPresent: false };
+    const draw = () => {
+      renderShell({
+        snap,
+        screen: "roster",
+        bookName: "demo",
+        account: "demo",
+        canEdit: false,
+        banner: null,
+        query: "",
+        writeEnabled: false,
+        selectedProgramId: "hokulani",
+        wizard: null,
+        onNav: (screen) => {
+          if (screen === "roster") draw();
+        },
+        onSearch: () => {},
+        onRefresh: () => {},
+        onDemo: () => {},
+        onSignIn: () => {},
+        onSignOut: () => {},
+        onSelectProgram: () => {},
+        onWizardChange: () => {},
+        onEditAssignments: () => {},
+        onLaunch: () => {},
+        onApplyRelease: () => {},
+        onEnableEditing: () => {},
+        onInitTables: () => {},
+        onSeedHokulani: () => {},
+        onArchive: () => {},
+        onDuplicate: () => {},
+        onImportRoster: () => {},
+        onResetCycle: () => {},
+        onSaveLessons: () => {},
+        onRegisterLessons: () => {},
+      });
+    };
+    draw();
+    const clicks = [];
+    for (let n = 0; n < 6; n++) {
+      const next = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Next") as HTMLButtonElement;
+      const names = [...document.querySelectorAll("main button.linkish")].map((b) => b.textContent);
+      clicks.push(`${n}:${next.disabled}:${names.length}:${names[0] || ""}`);
+      if (next.disabled) break;
+      next.click();
+    }
+    expect(clicks.join(" | ")).toContain("2:true:5:student040");
+  });
+
   it("shows a roster match that starts past the first page", () => {
     document.body.innerHTML = '<div id="app"></div>';
     resetChromeForTests();

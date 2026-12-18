@@ -188,7 +188,6 @@ function renderRoster(
     main.append(note);
   }
   const wrap = el("div", { class: "table-wrap" });
-  wrap.setAttribute("data-filterable", "true");
   const t = el("table");
   const thead = el("thead");
   const hr = el("tr");
@@ -314,10 +313,12 @@ function renderRoster(
   prev.disabled = paged.page <= 1;
   next.disabled = paged.page >= paged.pages;
   prev.onclick = () => {
+    if (paged.page <= 1) return;
     rosterPage = paged.page - 1;
     onNavCb("roster");
   };
   next.onclick = () => {
+    if (paged.page >= paged.pages) return;
     rosterPage = paged.page + 1;
     onNavCb("roster");
   };
@@ -976,5 +977,7 @@ export function renderShell(opts: ShellOpts): void {
 
 export function resetChromeForTests(): void {
   chromeReady = false;
+  rosterPage = 1;
+  rosterQuery = "";
   stopAttemptClock();
 }
