@@ -84,6 +84,9 @@ export function renderWizard(
   );
   const steps = el("p", { class: "muted" }, `Step ${wizard.step} of 5`);
   main.append(steps);
+  main.append(el("p", {}, wizard.mode === "edit"
+    ? "This saves the whole cohort. A checked student is in it. A checked test is a test that cohort takes. Leave a box checked to keep it. Unchecking removes it for everyone in the cohort. Lessons and dates already set stay in place. You do not pick them again to add one student."
+    : "This creates a new cohort. A cohort is one group, such as Tier 2 Spring 2027. Hōkūlani is the whole program."));
 
   if (wizard.step === 1) stepInfo(main, wizard, onChange);
   if (wizard.step === 2) stepStudents(main, snap, wizard, onChange);
@@ -111,10 +114,10 @@ export function renderWizard(
 function stepInfo(main: HTMLElement, wizard: WizardState, _onChange: (next: WizardState) => void): void {
   const name = field(main, "Program name", wizard.draft.programName, () => {}, "wizard-name");
   name.autocomplete = "off";
-  const slug = field(main, "Program ID (slug)", wizard.draft.programId, () => {}, "wizard-id");
+  const slug = field(main, wizard.mode === "edit" ? "Short id, already set" : "Short id", wizard.draft.programId, () => {}, "wizard-id");
   if (wizard.mode === "edit") {
     slug.readOnly = true;
-    main.append(el("p", { class: "muted" }, "Program ID cannot change after launch. Archived IDs cannot be reused."));
+    main.append(el("p", { class: "muted" }, "Leave this. It is the permanent id for the cohort."));
   }
   let slugTouched = Boolean(wizard.draft.programId) && wizard.draft.programId !== suggestProgramId(wizard.draft.programName);
   name.addEventListener("input", () => {
@@ -125,7 +128,8 @@ function stepInfo(main: HTMLElement, wizard: WizardState, _onChange: (next: Wiza
   });
   field(main, "Start (optional)", wizard.draft.startAt, () => {}, "wizard-start");
   field(main, "End (optional)", wizard.draft.endAt, () => {}, "wizard-end");
-  const status = el("label", {}, "Initial status");
+  const status = el("label", {}, "Active or draft");
+  main.append(el("p", { class: "muted" }, "Active means students can use it. Draft means it is not open yet."));
   const sel = el("select", { id: "wizard-status" }) as HTMLSelectElement;
   sel.append(new Option("Draft", "DRAFT"), new Option("Active", "ACTIVE"));
   sel.value = wizard.draft.status;
@@ -133,8 +137,9 @@ function stepInfo(main: HTMLElement, wizard: WizardState, _onChange: (next: Wiza
 }
 
 function stepStudents(main: HTMLElement, snap: DashboardSnapshot, wizard: WizardState, _onChange: (next: WizardState) => void): void {
+  main.append(el("p", {}, "Checked names are in this cohort. Search for the person, check that box, and leave everyone else checked. Clear all visible removes every name on this screen."));
   const selected = new Set(wizard.draft.usernames);
-  const count = el("p", { id: "wizard-selected-count" }, `${selected.size} selected`);
+  const count = el("p", { id: "wizard-selected-count" }, `${selected.size} students in this cohort`);
   main.append(count);
   const search = el("input", {
     type: "text",
@@ -147,7 +152,7 @@ function stepStudents(main: HTMLElement, snap: DashboardSnapshot, wizard: Wizard
   const paintList = () => {
     const q = search.value.trim().toLowerCase();
     list.replaceChildren();
-    for (const s of snap.students) {
+    for (const s of [...snap.students].sort((a, b) => a.username.localeCompare(b.username))) {
       if (q && !s.username.includes(q)) continue;
       const other = snap.programStudents.filter((m) => m.username === s.username).map((m) => m.programId);
       const row = el("label", { class: "picker-row" });
@@ -206,7 +211,7 @@ function readWizardDom(draft: WizardDraft): WizardDraft {
 }
 
 function stepTests(main: HTMLElement, snap: DashboardSnapshot, wizard: WizardState, onChange: (next: WizardState) => void): void {
-  main.append(el("p", { class: "muted" }, "These checkboxes are assessments. Teaching lessons are chosen with Edit lessons, and that list does not change who can start a PRE or POST."));
+  main.append(el("p", {}, "Checked tests are the tests this cohort takes. Spring already has the right ones checked. Leave them checked unless you mean to drop a test for the whole cohort. Teaching lessons are changed with Edit lessons, not here."));
   TEST_IDS.forEach((id) => {
     const count = snap.questionCounts[id] || 0;
     const row = el("label", { class: "picker-row" });
@@ -237,6 +242,7 @@ function stepTests(main: HTMLElement, snap: DashboardSnapshot, wizard: WizardSta
 }
 
 function stepConfig(main: HTMLElement, wizard: WizardState, onChange: (next: WizardState) => void): void {
+  main.append(el("p", {}, "When each test opens, how many tries a student gets, and the timer. 0 minutes means no timer. Leave these as they are unless you are changing the schedule."));
   wizard.draft.tests.forEach((t, i) => {
     const box = el("section", { class: "release-card" });
     const phaseLabel = phaseOf(t.phase);
@@ -269,7 +275,7 @@ function stepConfig(main: HTMLElement, wizard: WizardState, onChange: (next: Wiz
     for (const m of ["UNSET", "OPEN", "CLOSED", "AUTO"] as ReleaseManual[]) manual.append(new Option(m, m));
     manual.value = t.manual;
     manual.onchange = () => updateTest(wizard, i, { manual: manual.value as ReleaseManual }, onChange);
-    box.append(el("label", {}, "Initial state"), manual);
+    box.append(el("label", {}, "Open, closed, or on a schedule"), manual);
     const open = field(box, "Open at", t.openAt, (v) => updateTest(wizard, i, { openAt: v }, onChange));
     const close = field(box, "Close at", t.closeAt, (v) => updateTest(wizard, i, { closeAt: v }, onChange));
     void open;
@@ -310,12 +316,13 @@ function stepReview(main: HTMLElement, snap: DashboardSnapshot, wizard: WizardSt
       programTests: snap.programTests,
       state: snap.programState,
     });
-    main.append(el("h2", {}, "Changes"));
-    main.append(el("p", {}, `Add students: ${update.addedStudents.join(", ") || "none"}`));
-    main.append(el("p", {}, `Remove students: ${update.removedStudents.join(", ") || "none"}`));
-    main.append(el("p", {}, `Add tests: ${update.addedTests.join(", ") || "none"}`));
-    main.append(el("p", {}, `Remove tests: ${update.removedTests.join(", ") || "none"}`));
-    main.append(el("p", {}, `New student/test state rows: ${update.addedState}`));
+    main.append(el("h2", {}, "What will change"));
+    main.append(el("p", {}, "Read this before you save. To add one student, that name should be the only addition. The other three lines should say none."));
+    main.append(el("p", {}, `Students to add: ${update.addedStudents.join(", ") || "none"}`));
+    main.append(el("p", {}, `Students to remove: ${update.removedStudents.join(", ") || "none"}`));
+    main.append(el("p", {}, `Tests to add: ${update.addedTests.join(", ") || "none"}`));
+    main.append(el("p", {}, `Tests to remove: ${update.removedTests.join(", ") || "none"}`));
+    main.append(el("p", {}, "Lessons and tests already on this cohort stay attached. A new student gets those. You do not choose them again."));
     for (const b of update.blocking) main.append(el("p", { class: "sev-error" }, b));
   } else {
     main.append(el("h2", {}, "Sheet rows to add"));

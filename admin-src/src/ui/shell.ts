@@ -163,7 +163,7 @@ function renderRoster(
   writeEnabled: boolean,
 ): void {
   pageHeading(main, "Roster", "roster");
-  main.append(el("p", { class: "muted" }, "Section means the student's cohort session group. Feb 10 session (2027-02-10) and Feb 11 session (2027-02-11) are the scheduled sessions that set the section-specific POST windows. Unassigned means no session is stored. The list does not invent a section from the username. Click a username for that student's lessons."));
+  main.append(el("p", { class: "muted" }, "Names are A to Z. Section means the student's cohort session group. Feb 10 session (2027-02-10) and Feb 11 session (2027-02-11) are the scheduled sessions that set the section-specific POST windows. Unassigned means no session is stored. Click a username for that student's lessons."));
   const names = new Map(snap.programs.map((program) => [program.programId, program.programName || program.programId]));
   const activeByStudent = new Map<string, string[]>();
   for (const row of snap.programStudents) {
@@ -200,7 +200,9 @@ function renderRoster(
     rosterQuery = q;
     rosterPage = 1;
   }
-  const matched = snap.students.filter((s) => !q || `${s.username} ${s.email}`.includes(q));
+  const matched = snap.students
+    .filter((s) => !q || `${s.username} ${s.email}`.includes(q))
+    .sort((a, b) => a.username.localeCompare(b.username));
   const paged = pageOf(matched, rosterPage, ROSTER_PAGE);
   rosterPage = paged.page;
   for (const s of paged.rows) {
