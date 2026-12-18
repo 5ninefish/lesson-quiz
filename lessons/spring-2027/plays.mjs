@@ -26,8 +26,8 @@ export const PLAYS = {
   },
   "03": {
     section: { ask: "Malia led the watering team at the loʻi on Saturdays. Where does that fact go?", options: [
-      { label: "Next to her math grade.", reply: "A grade is her school record. The Saturday job is something she did outside that grade. Put it in Activities.", ok: false },
-      { label: "In Activities, with the years and the role.", reply: "Yes. Academic history is classes and grades. Activities are the jobs, clubs, and responsibilities. Now write one fact from your own life, not Malia’s.", ok: true },
+      { label: "Next to her math grade.", reply: "A grade is her school record. The watering role belongs in Activities because it says what Malia did and when she did it.", ok: false },
+      { label: "In Activities, with the years and the role.", reply: "Yes. Academic history is classes and grades. Activities is what she did and when. Now write one fact from your own life, not Malia’s.", ok: true },
     ]},
     bullet: { ask: "Which line shows the actual task?", options: [
       { label: "Hard worker and team player.", reply: "A reader cannot picture the job. Start with what the person did, then add one real detail.", ok: false },
@@ -35,7 +35,7 @@ export const PLAYS = {
     ]},
     ai: { ask: "The notes say “helped at the fishpond, two hours, pulled algae.” Which rewrite is safe to keep?", options: [
       { label: "Managed a large restoration staff.", reply: "The notes never say that. The tool invented a job. Cross it out.", ok: false },
-      { label: "Pulled algae for two hours at the fishpond.", reply: "That matches the notes. In the box, write what you would delete, what you would keep, and why.", ok: true },
+      { label: "Pulled algae for two hours at the fishpond.", reply: "That matches the notes. In the box, write four lines: the notes you started with, the exaggeration you would delete, the true phrase you would keep, and why the rewrite was wrong.", ok: true },
     ]},
   },
   "04": {

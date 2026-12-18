@@ -87,7 +87,7 @@ if (!pack) {
   rootEl.appendChild(el("p", { class: "kicker" }, presented.kicker));
 
   rootEl.appendChild(el("h1", {}, pack.title));
-  rootEl.appendChild(el("p", {}, "This is practice. It is not the official test. What you type stays in this browser unless you are signed in."));
+  rootEl.appendChild(el("p", {}, "This is practice. It is not the official test. If you are signed in, Save sends your answer to your instructor. If you are not signed in, Save keeps it only in this browser."));
   if (pack.visual) {
     const figure = el("figure", { class: "media" });
     figure.appendChild(el("img", { src: pack.visual.src, alt: pack.visual.alt }));
