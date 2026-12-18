@@ -229,6 +229,8 @@ td.time-left.up { font-weight: 650; }
 .assigned-tests { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
 .completed-results { min-width: 12rem; }
 select.student-choice { display: none; }
+.student-suggest { position: relative; min-width: 240px; }
+.student-suggest [role="listbox"] { position: absolute; z-index: 3; width: 100%; }
 [role="listbox"] { list-style: none; margin: 0 0 12px; padding: 0; border: 1px solid var(--line); background: var(--paper); max-height: 180px; overflow: auto; }
 [role="listbox"]:empty { display: none; }
 [role="option"] { padding: 8px 10px; cursor: pointer; }

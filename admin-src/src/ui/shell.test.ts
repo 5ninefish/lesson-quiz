@@ -227,6 +227,48 @@ describe("search input", () => {
     expect(body).not.toMatch(/4\/5/);
   });
 
+  it("adds a pasted student from the box without a separate preview click", () => {
+    let imported = "";
+    opts({
+      writeEnabled: true,
+      onImportRoster: (rows) => {
+        imported = rows.map((row) => row.username).join(",");
+      },
+    });
+    const box = document.getElementById("roster-import") as HTMLTextAreaElement;
+    box.value = "newstudent, newstudent@example.edu, assigned-password";
+    const add = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
+    expect(add.disabled).toBe(false);
+    add.click();
+    expect(imported).toBe("newstudent");
+    expect(document.getElementById("roster-import-preview")?.textContent || "").toMatch(/Accepted 1/);
+    expect(document.body.textContent || "").not.toMatch(/assigned-password/);
+  });
+
+  it("shows why a pasted roster line was not added", () => {
+    let called = 0;
+    opts({ onImportRoster: () => { called += 1; } });
+    const box = document.getElementById("roster-import") as HTMLTextAreaElement;
+    box.value = "Jane Doe, jane@example.edu, secret";
+    const add = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
+    add.click();
+    expect(called).toBe(0);
+    expect(document.getElementById("roster-import-preview")?.textContent || "").toMatch(/unsupported characters/);
+  });
+
+  it("suggests a cohort username from the top search", () => {
+    opts({ screen: "roster" });
+    const name = document.querySelector("main button.linkish")?.textContent || "";
+    const search = document.getElementById("instructor-search") as HTMLInputElement;
+    search.value = name.slice(0, 3);
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    const list = document.getElementById("instructor-search-list")?.textContent || "";
+    expect(list).toContain(name);
+    search.value = "zzzz-no-student";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    expect(document.getElementById("instructor-search-note")?.textContent).toBe("No matches in this cohort.");
+  });
+
   it("previews a roster import and keeps the assigned-test dropdown as a link", () => {
     opts({ screen: "roster" });
     const box = document.getElementById("roster-import") as HTMLTextAreaElement;
@@ -254,9 +296,10 @@ describe("search input", () => {
     box.value = "newstudent, newstudent@example.edu, assigned-password";
     const preview = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Preview import");
     (preview as HTMLButtonElement).click();
-    expect(document.getElementById("roster-import-preview")?.textContent || "").toMatch(/Nothing is written/);
+    expect(document.getElementById("roster-import-preview")?.textContent || "").toMatch(/Accepted 1: newstudent/);
+    expect(document.getElementById("roster-import-preview")?.textContent || "").not.toMatch(/assigned-password/);
     const save = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(save.disabled).toBe(false);
   });
 
   it("shows a program-scoped reset control on Attempts", () => {
@@ -328,8 +371,9 @@ describe("search input", () => {
     const text = document.getElementById("roster-import-preview")?.textContent || "";
     expect(text).toContain("Cohort: Spring 2027 staff walkthrough");
     expect(text).toMatch(/Accepted 1: newstudent/);
+    expect(text).not.toMatch(/assigned-password/);
     const save = [...document.querySelectorAll("main button")].find((b) => b.textContent === "Add accepted students") as HTMLButtonElement;
-    expect(save.disabled).toBe(true);
+    expect(save.disabled).toBe(false);
     opts({
       snap,
       screen: "programs",

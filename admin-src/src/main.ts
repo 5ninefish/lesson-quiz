@@ -505,7 +505,8 @@ async function importRoster(rows: RosterImportRow[]): Promise<void> {
               text: `Import did not verify ${missing.map((row) => row.username).join(", ")}. Do not import those usernames again until the Students tab is checked.`,
             };
           } else {
-            banner = { kind: "ok", text: `Added ${added.length} students to the shared bank. Enroll them from Edit assignments.` };
+            query = rows[0]?.username || query;
+            banner = { kind: "ok", text: `Added ${added.length} students. They are in the sign-in list. Enroll them from Edit assignments if this cohort should include them.` };
           }
           paint();
         })();

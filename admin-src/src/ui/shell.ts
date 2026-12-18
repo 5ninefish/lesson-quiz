@@ -19,6 +19,7 @@ import { warnIfBrowserRefreshSignedOut } from "./relogin-warning";
 import { attemptDeadlineMs, formatClock, timeLeftText } from "../workbook/attempts";
 import { lessonRecords } from "../reports/lesson-status";
 import { reviewSit } from "../reports/item-review";
+import { studentSuggestions, type CohortStudent } from "../programs/student-match";
 import { SPRING_INSTRUCTOR_LESSONS, sectionOptionLabel, usesSpringSchedule } from "../spring/schedule";
 import { PUBLISHED_LESSONS } from "../teaching";
 import { scoreDialog } from "./dialogs";
@@ -77,6 +78,8 @@ export type ShellOpts = {
 };
 
 let onSearchCb: (q: string) => void = () => {};
+let searchRoster: CohortStudent[] = [];
+let paintSearchSuggestions: () => void = () => {};
 let onNavCb: (s: Screen) => void = () => {};
 let onRefreshCb: () => void = () => {};
 let onDemoCb: () => void = () => {};
@@ -323,7 +326,7 @@ function renderRoster(
 
   const add = el("section", { class: "release-card" });
   add.append(el("h2", {}, "Add students"));
-  add.append(el("p", { class: "muted" }, "CSV or one person per line: username, email, password. Email can be blank. A repeated username or email is a duplicate and is not added. This preview does not change existing accounts."));
+  add.append(el("p", { class: "muted" }, "One person per line: username, email, password. Email can be blank. Add accepted students checks the lines, shows any problem, and then asks you to confirm."));
   const box = el("textarea", { id: "roster-import", rows: "5" }) as HTMLTextAreaElement;
   box.placeholder = "ada, ada@example.edu, assigned-password";
   const file = el("input", { type: "file", id: "roster-csv", accept: ".csv,text/csv,text/plain" }) as HTMLInputElement;
@@ -345,10 +348,10 @@ function renderRoster(
       `Duplicates ${parsed.duplicates.length}: ${dup || "none"}`,
       `Rejected ${parsed.rejected.length}: ${parsed.rejected.map((r) => `line ${r.line} ${r.reason}`).join("; ") || "none"}`,
     ];
-    if (!writeEnabled) lines.push("Nothing is written. The live roster changes only after editing is on and you confirm.");
+    if (!acceptedCount(parsed)) lines.push("Nothing to add until a line is accepted.");
     preview.replaceChildren(...lines.map((line) => el("p", {}, line)));
-    saveBtn.disabled = ready.length === 0 || !writeEnabled;
   };
+  const acceptedCount = (parsed: ReturnType<typeof parseRosterPaste>) => parsed.accepted.length;
   previewBtn.onclick = runPreview;
   file.addEventListener("change", () => {
     const chosen = file.files && file.files[0];
@@ -361,8 +364,8 @@ function renderRoster(
     reader.readAsText(chosen);
   });
   const saveBtn = el("button", { type: "button", class: "primary" }, "Add accepted students");
-  saveBtn.disabled = true;
   saveBtn.onclick = () => {
+    runPreview();
     if (!ready.length) return;
     onImportRosterCb(ready);
   };
@@ -464,8 +467,9 @@ function mountChrome(): void {
   }
   const column = el("div", { class: "column" });
   const toolbar = el("div", { class: "toolbar", id: "search-toolbar" });
+  const searchWrap = el("div", { class: "student-suggest" });
   const search = el("input", {
-    type: "text",
+    type: "search",
     id: "instructor-search",
     name: "instructor-search",
     placeholder: "Search username",
@@ -473,16 +477,75 @@ function mountChrome(): void {
     autocorrect: "off",
     autocapitalize: "off",
     spellcheck: "false",
+    role: "combobox",
+    "aria-autocomplete": "list",
+    "aria-expanded": "false",
     inputmode: "search",
   }) as HTMLInputElement;
+  const searchList = el("ul", { id: "instructor-search-list", role: "listbox" });
+  const searchNote = el("p", { class: "muted", id: "instructor-search-note" });
+  let searchActive = -1;
+  const chooseSearch = (username: string) => {
+    search.value = username;
+    onSearchCb(username);
+    paintSearchSuggestions();
+    const onRoster = document.querySelector('#nav button[aria-current="page"]')?.getAttribute("data-screen") === "roster";
+    if (onRoster) onNavCb("roster");
+    else applyFilter(username);
+  };
+  paintSearchSuggestions = () => {
+    const found = studentSuggestions(search.value, searchRoster);
+    searchList.replaceChildren();
+    searchActive = -1;
+    if (!search.value.trim()) {
+      searchNote.textContent = "";
+      search.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (found.empty) {
+      searchNote.textContent = "No matches in this cohort.";
+      search.setAttribute("aria-expanded", "false");
+      return;
+    }
+    searchNote.textContent = "";
+    search.setAttribute("aria-expanded", "true");
+    found.matches.forEach((row, index) => {
+      const item = el("li", { role: "option", id: `instructor-search-opt-${index}` }, `${row.username}${row.email ? ` · ${row.email}` : ""} · ${sectionOptionLabel(row.sectionId)}`);
+      item.onclick = () => chooseSearch(row.username);
+      searchList.append(item);
+    });
+  };
   search.addEventListener("input", () => {
     onSearchCb(search.value);
+    paintSearchSuggestions();
     const onRoster = document.querySelector('#nav button[aria-current="page"]')?.getAttribute("data-screen") === "roster";
     if (onRoster) onNavCb("roster");
     else applyFilter(search.value);
   });
+  search.addEventListener("keydown", (event) => {
+    const items = [...searchList.querySelectorAll("li")];
+    if (event.key === "Escape") {
+      searchList.replaceChildren();
+      searchNote.textContent = "";
+      search.setAttribute("aria-expanded", "false");
+      return;
+    }
+    if (!items.length) return;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      searchActive = event.key === "ArrowDown" ? Math.min(items.length - 1, searchActive + 1) : Math.max(0, searchActive - 1);
+      items.forEach((item, index) => item.setAttribute("aria-selected", index === searchActive ? "true" : "false"));
+      search.setAttribute("aria-activedescendant", items[searchActive].id);
+    }
+    if (event.key === "Enter" && searchActive >= 0) {
+      event.preventDefault();
+      const username = (items[searchActive].textContent || "").split(" · ")[0].trim();
+      if (searchRoster.some((row) => row.username === username)) chooseSearch(username);
+    }
+  });
+  searchWrap.append(search, searchList, searchNote);
   const exp = el("button", { type: "button", id: "btn-export" }, "Export CSV");
-  toolbar.append(search, exp);
+  toolbar.append(searchWrap, exp);
   column.append(toolbar, el("main", { id: "main" }));
   layout.append(nav, column);
   app.append(layout);
@@ -824,6 +887,7 @@ function renderMain(opts: ShellOpts): void {
     main.append(reset);
   }
   applyFilter(liveQuery(opts.query));
+  paintSearchSuggestions();
 }
 
 export function renderShell(opts: ShellOpts): void {
@@ -855,6 +919,10 @@ export function renderShell(opts: ShellOpts): void {
   onRenderKickoffCb = opts.onRenderKickoff || (() => {});
 
   if (!chromeReady || !document.getElementById("instructor-search")) mountChrome();
+  const emailOf = new Map((opts.snap?.students || []).map((student) => [student.username, student.email || ""]));
+  searchRoster = (opts.snap?.programStudents || [])
+    .filter((row) => row.programId === opts.selectedProgramId && row.active)
+    .map((row) => ({ username: row.username, email: emailOf.get(row.username) || "", sectionId: row.sectionId || "" }));
 
   setText("book-name", opts.bookName);
   setText("account", opts.account || "Not signed in");
