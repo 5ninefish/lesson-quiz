@@ -241,7 +241,9 @@ describe("spring staff walkthrough", () => {
     expect(dash).toContain("Upcoming");
     expect(dash).toContain("Not in this release");
     const packPage = readFileSync("lessons/spring-2027/pack.js", "utf8");
-    expect(packPage).toContain("draftLabel");
+    expect(packPage).toContain("packPresentation");
+    expect(packPage).toContain("This is practice. It is not the official test.");
+    expect(packPage).not.toContain("draft-label");
     expect(packPage).not.toContain('"Spring 2027 · " + pack.minutes');
     const staffTest = readFileSync("lessons/spring-2027/staff-test.js", "utf8");
     expect(staffTest).toContain('back.href = (signedIn || onDemo) ? "../../index.html"');
