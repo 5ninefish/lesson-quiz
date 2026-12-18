@@ -42,7 +42,13 @@ export function renderPrograms(
   pageHeading(main, "Programs", "programs");
   const guide = el("section", { class: "sheet-guide" });
   guide.append(el("h2", {}, "Tier 2 Spring 2027 workbook"));
-  guide.append(el("p", {}, "The live instructor dashboard and the Apps Script web app both use this file. Its title is still Post Test Master, and the first tab is the older science roster. Use the Spring tabs below. The September file named Post Test Master 9_16 is a separate copy."));
+  const workbook = el("p");
+  workbook.append(el("a", {
+    href: workbookTabUrl(SPRING_WORKBOOK_TABS.programs, PROGRAM.spreadsheetId),
+    target: "_blank",
+    rel: "noopener",
+  }, "Open the live Spring workbook"));
+  guide.append(workbook, el("p", {}, "Use the links below to open the cohort, roster, lesson, and test data that powers this dashboard."));
   const tabs: Array<[string, number, string]> = [
     ["Programs", SPRING_WORKBOOK_TABS.programs, "Cohort list. Tier 2 Spring 2027 is the current cohort."],
     ["ProgramStudents", SPRING_WORKBOOK_TABS.students, "Usernames and section. Feb 10 session and Feb 11 session are stored as 2027-02-10 and 2027-02-11."],

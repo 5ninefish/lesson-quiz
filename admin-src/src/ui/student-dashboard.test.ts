@@ -3,6 +3,7 @@ import { JSDOM } from "jsdom";
 import { afterEach, expect, it, vi } from "vitest";
 import * as springCourse from "../../../lessons/spring-2027/course.mjs";
 import { PACKS, packPresentation } from "../../../lessons/spring-2027/packs.mjs";
+import { PLAYS } from "../../../lessons/spring-2027/plays.mjs";
 
 const dashboardHtml = readFileSync("index.html", "utf8");
 const dashboards: Window[] = [];
@@ -41,7 +42,7 @@ it("opens practice inside the student dashboard with no sign-in or student reque
   const page = window.document;
   expect(page.getElementById("guest-learning")?.classList.contains("hidden")).toBe(false);
   expect(page.getElementById("view-login")?.classList.contains("hidden")).toBe(true);
-  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=course-list");
+  expect(page.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=spring-activities");
   expect(window.fetch).not.toHaveBeenCalled();
 });
 
@@ -259,7 +260,7 @@ it("leaves a normal visitor on the student landing page with an unused staff tok
     "hokulani-staff-preview-token": "fixture-token",
   });
   expect(window.document.documentElement.classList.contains("staff-practice-loading")).toBe(false);
-  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=course-list");
+  expect(window.document.querySelector("#guest-learning iframe")?.getAttribute("src")).toBe("./lessons/spring-2027/index.html?v=spring-activities");
 });
 
 it("opens assigned Tests immediately after signing in from the public Tests link", async () => {
@@ -291,8 +292,8 @@ it("opens the first unsaved lesson step and updates progress when work is saved"
   dashboards.push(window);
   const [first, second] = PACKS["04"].topics;
   window.localStorage.setItem("hokulani-spring-pack-04", JSON.stringify({ [first.id]: "Saved answer" }));
-  const script = readFileSync("lessons/spring-2027/pack.js", "utf8").split("\n").slice(1).join("\n");
-  (window as unknown as { Function: FunctionConstructor }).Function("PACKS", "packPresentation", script)(PACKS, packPresentation);
+  const script = readFileSync("lessons/spring-2027/pack.js", "utf8").split("\n").filter((line) => !line.startsWith("import ")).join("\n");
+  (window as unknown as { Function: FunctionConstructor }).Function("PACKS", "packPresentation", "PLAYS", script)(PACKS, packPresentation, PLAYS);
 
   const page = window.document;
   expect(page.querySelector("progress")?.value).toBe(1);

@@ -1,4 +1,5 @@
 import { PACKS, packPresentation } from "./packs.mjs?v=goal-video";
+import { PLAYS } from "./plays.mjs?v=activities";
 
 const params = new URLSearchParams(location.search);
 const id = params.get("id") || "";
@@ -153,6 +154,22 @@ if (!pack) {
     const card = el("article", { id: headingId + "-panel", "aria-labelledby": headingId, hidden: "" });
     card.appendChild(el("h2", { id: headingId, tabindex: "-1" }, topic.title));
     topic.body.forEach(function (paragraph) { card.appendChild(el("p", {}, paragraph)); });
+    const play = (PLAYS[id] || {})[topic.id];
+    if (play) {
+      (play.more || []).forEach(function (paragraph) { card.appendChild(el("p", {}, paragraph)); });
+      const group = el("div", { class: "play" });
+      group.appendChild(el("p", { class: "lesson-prompt" }, play.ask));
+      const reply = el("p", { class: "note", role: "status" });
+      play.options.forEach(function (option) {
+        const choice = el("button", { type: "button", class: "lesson-step" }, option.label);
+        choice.addEventListener("click", function () {
+          reply.textContent = option.reply;
+        });
+        group.appendChild(choice);
+      });
+      group.appendChild(reply);
+      card.appendChild(group);
+    }
     card.appendChild(el("label", { class: "lesson-prompt", for: boxId }, topic.prompt || "Your response"));
     const box = el("textarea", { id: boxId, rows: "5" });
     box.value = state[topic.id] || "";
