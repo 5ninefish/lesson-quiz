@@ -43,6 +43,10 @@ export const PLAYS = {
       { label: "The log habit is the same skill I want to use in a lab course.", reply: "That returns to the skill the story already showed.", ok: false },
       { label: "I also won a state award in debate, which proves I am a leader.", reply: "That is a new claim at the end. Leave it out. Fill your six boxes from your own life.", ok: true },
     ]},
+    revise: { ask: "Which revision shows a day instead of a feeling?", options: [
+      { label: "I have always loved science.", reply: "That is the vague sentence. Replace it with one moment.", ok: false },
+      { label: "The inlet was lower than the mark, so I wrote the time before I opened the gate.", reply: "That is a scene. In the box, revise a sentence from your own draft, not this example.", ok: true },
+    ]},
     draft: { ask: "Which opening can a reader picture?", options: [
       { label: "I have always been passionate about science.", reply: "That is a label. Name the day.", ok: false },
       { label: "The inlet was lower than the mark, so I wrote the time before I opened the gate.", reply: "That is a scene. Draft at least a short paragraph from your own outline, not this model.", ok: true },
@@ -81,11 +85,15 @@ export const PLAYS = {
     ]},
     scholarship: { ask: "Where do you copy the requirement from?", options: [
       { label: "A guess about what scholarships usually want.", reply: "Write the requirement the page states. Do not invent a rule.", ok: false },
-      { label: "The scholarship sheet or studentaid.gov, in that page’s words.", reply: "Copy one award name and one printed requirement into the box.", ok: true },
+      { label: "Harbor Scholars Grant, on this page: stay enrolled in at least 12 credits.", reply: "Copy that name and that rule. You do not need to leave the lesson.", ok: true },
     ]},
     work: { more: ["Work-study is a job, usually on or near campus. You receive a paycheck. Hours are often capped. It is not a grant. An internship is a different kind of experience."], ask: "Which line is work-study?", options: [
       { label: "A grant I do not repay.", reply: "A grant is not the job.", ok: false },
-      { label: "Shelving in the campus library for a paycheck.", reply: "That is the model. Write your own sentence that places a campus job on the work-study side.", ok: true },
+      { label: "The library posting says work-study, and the job is shelving books.", reply: "The word work-study on the posting is what makes it work-study. A paycheck alone does not. Write that in your sentence.", ok: true },
+    ]},
+    offers: { ask: "Both offers are $2,000. You can stay in 12 credits. Which one do you pay back?", options: [
+      { label: "Harbor Scholars Grant, while you meet the credit rule.", reply: "You keep that grant. You pay back the Coast Bank Loan. In the box, write the choice, then revise it after the grant rule changes, and add one question for the aid office.", ok: false },
+      { label: "Coast Bank Loan.", reply: "Yes. The loan is the one you repay. Write the comparison, the revised choice, and one aid-office question.", ok: true },
     ]},
     check: { more: ["FAFSA is the Free Application for Federal Student Aid. You apply each year. See whether a tool cites a real page. Verify on a university or government page. Do not decide from the tool alone."], ask: "A tool says a grant never has a grade rule and cites no page. What do you do?", options: [
       { label: "Skip the grade rule.", reply: "No page was cited. Check the official page before you drop a rule.", ok: false },
@@ -111,6 +119,10 @@ export const PLAYS = {
       { label: "A diagram you drew of a public process.", reply: "You made that. A person’s photo or a private site story still needs a yes.", ok: false },
       { label: "A photo of a teammate at the site.", reply: "Ask before you show a person. In the box, name what you would leave out until you have a yes.", ok: true },
     ]},
+    formats: { ask: "Families are standing by a table. There is no screen. Which format fits?", options: [
+      { label: "Slides.", reply: "Slides need a screen. A poster can stay on the table.", ok: false },
+      { label: "A poster on the table.", reply: "That matches the room. In the box, storyboard the three beats and write the opening sentence you would rehearse.", ok: true },
+    ]},
     shots: { more: ["A three-minute talk has time for a few shots, not a tour of the whole site. Each shot needs a picture and one sentence the audience should remember."], ask: "Which list fits three minutes?", options: [
       { label: "Twelve slides, one for every week of the internship.", reply: "That is a tour. Cut to the shots that carry the point.", ok: false },
       { label: "The problem, the one change you tried, and what you would check next.", reply: "Three shots. Write your own three, with one sentence each.", ok: true },
@@ -120,6 +132,10 @@ export const PLAYS = {
     log: { more: ["A required log row has the date, what you did, and a fact someone else could check. “Worked hard” is not a row. Use a fictional hour on this page."], ask: "Which row could a mentor check?", options: [
       { label: "Did my best today.", reply: "Add the task and a fact.", ok: false },
       { label: "March 3, 9:00–9:40: labeled 14 trays and left two untitled.", reply: "That can be checked. Write a different fictional row.", ok: true },
+    ]},
+    packet: { ask: "The log is missing a time. The photo line and the mentor signature are blank. What can you finish yourself?", options: [
+      { label: "Sign the mentor’s name and check yes on the photo.", reply: "You cannot sign for them. Fill only the missing time.", ok: false },
+      { label: "Add a start and end time. Name the person and the mentor for the rest.", reply: "Yes. Write the time you added, and name who must resolve the photo and the signature.", ok: true },
     ]},
     consent: { more: ["Consent is a yes for a specific use. A form that says “photos” does not automatically allow a public slide, a group chat, or a story that names a client."], ask: "The form allows a site photo for the program report. Which use still needs a new yes?", options: [
       { label: "The program report named on the form.", reply: "That use is the one the form allows.", ok: false },
