@@ -91,7 +91,7 @@ export const PLAYS = {
       { label: "A grant I do not repay.", reply: "A grant is not the job.", ok: false },
       { label: "The library posting says work-study, and the job is shelving books.", reply: "The word work-study on the posting is what makes it work-study. A paycheck alone does not. Write that in your sentence.", ok: true },
     ]},
-    offers: { ask: "Both offers are $2,000. You can stay in 12 credits. Which one do you pay back?", options: [
+    offers: { ask: "You can stay in 12 credits and you do not want a job. Which offer do you have to pay back?", options: [
       { label: "Harbor Scholars Grant, while you meet the credit rule.", reply: "You keep that grant. You pay back the Coast Bank Loan. In the box, write the choice, then revise it after the grant rule changes, and add one question for the aid office.", ok: false },
       { label: "Coast Bank Loan.", reply: "Yes. The loan is the one you repay. Write the comparison, the revised choice, and one aid-office question.", ok: true },
     ]},
