@@ -85,9 +85,9 @@ if (!pack) {
   const presented = packPresentation(pack);
   rootEl.appendChild(el("a", { href: "../../index.html?view=lessons" }, "Back to lessons"));
   rootEl.appendChild(el("p", { class: "kicker" }, presented.kicker));
-  if (presented.draftLabel) rootEl.appendChild(el("p", { class: "draft-label" }, presented.draftLabel));
+
   rootEl.appendChild(el("h1", {}, pack.title));
-  rootEl.appendChild(el("p", {}, pack.source + " Nothing you type here is sent to a roster."));
+  rootEl.appendChild(el("p", {}, "This is practice. It is not the official test. What you type stays in this browser unless you are signed in."));
   if (pack.visual) {
     const figure = el("figure", { class: "media" });
     figure.appendChild(el("img", { src: pack.visual.src, alt: pack.visual.alt }));

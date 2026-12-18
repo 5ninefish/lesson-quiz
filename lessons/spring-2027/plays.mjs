@@ -25,17 +25,17 @@ export const PLAYS = {
     ]},
   },
   "03": {
-    section: { more: ["Personal information, academic history, activities, and program material are the bands this lesson uses. A grade is not an activity. A role you held is not a class list."], ask: "Where does “loʻi Saturdays, team watering lead” belong?", options: [
-      { label: "Academic history, beside a class grade.", reply: "A grade belongs in academic history. A role you held belongs in activities.", ok: false },
-      { label: "Activities.", reply: "That is the activities band. Name one section of your own form and one fact that belongs there.", ok: true },
+    section: { ask: "Malia led the watering team at the loʻi on Saturdays. Where does that fact go?", options: [
+      { label: "Next to her math grade.", reply: "A grade is her school record. The Saturday job is something she did outside that grade. Put it in Activities.", ok: false },
+      { label: "In Activities, with the years and the role.", reply: "Yes. Academic history is classes and grades. Activities are the jobs, clubs, and responsibilities. Now write one fact from your own life, not Malia’s.", ok: true },
     ]},
-    bullet: { ask: "Which bullet says what the person did?", options: [
-      { label: "Hard worker and team player.", reply: "Those are slogans. Name the action and one concrete thing.", ok: false },
-      { label: "Kept the daily count of seedlings and told the mentor when a tray dried out.", reply: "That is a model. Write a different bullet from your own work.", ok: true },
+    bullet: { ask: "Which line shows the actual task?", options: [
+      { label: "Hard worker and team player.", reply: "A reader cannot picture the job. Start with what the person did, then add one real detail.", ok: false },
+      { label: "Kept the seedling count and told the mentor when a tray dried out.", reply: "That line shows the task. It is the example. Write a different line from your own work.", ok: true },
     ]},
-    ai: { more: ["A tool can turn notes into a first line. It can also invent a job. You compare every claim with the notes. You do not submit the tool’s paragraph as your own."], ask: "Notes say “helped at the fishpond, two hours, pulled algae.” Which line is safe to keep?", options: [
-      { label: "Managed a large restoration staff.", reply: "The notes do not say that. The invented staff is the error.", ok: false },
-      { label: "Pulled algae for two hours at the fishpond.", reply: "That phrase was already in the notes. In the box, write the exaggeration you would reject and the phrase you would keep.", ok: true },
+    ai: { ask: "The notes say “helped at the fishpond, two hours, pulled algae.” Which rewrite is safe to keep?", options: [
+      { label: "Managed a large restoration staff.", reply: "The notes never say that. The tool invented a job. Cross it out.", ok: false },
+      { label: "Pulled algae for two hours at the fishpond.", reply: "That matches the notes. In the box, write what you would delete, what you would keep, and why.", ok: true },
     ]},
   },
   "04": {
